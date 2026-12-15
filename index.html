@@ -60,7 +60,6 @@
     body.is-dragging .scene-item { transition: none; }
     body.is-dragging .text-box-inner { animation-play-state: paused !important; }
 
-    /* Text Layer in 3D World */
     .scene-item.text-item {
       background: transparent;
       display: flex; align-items: center; justify-content: center;
@@ -73,7 +72,6 @@
       pointer-events: none; line-height: 1.2;
     }
 
-    /* Title Animations */
     @keyframes animFadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
     @keyframes animSlideUp { 0% { opacity: 0; transform: translateY(28px); } 100% { opacity: 1; transform: translateY(0); } }
     @keyframes animSlideLeft { 0% { opacity: 0; transform: translateX(36px); } 100% { opacity: 1; transform: translateX(0); } }
@@ -92,7 +90,6 @@
     .anim-flicker { animation: animNeonFlicker 3.5s linear infinite; }
     .anim-typewriter { animation: animTypewriter 1.8s steps(30, end) both; }
 
-    /* Small translucent corner X delete button */
     .delete-x {
       position: absolute; top: 6px; right: 6px; width: 22px; height: 22px;
       border-radius: 9999px; background: rgba(15, 23, 42, 0.65);
@@ -102,7 +99,6 @@
     }
     .delete-x:hover { opacity: 1; background: rgba(220, 38, 38, 0.9); }
 
-    /* Interactive Resize Handles */
     .resize-handle {
       position: absolute; width: 13px; height: 13px;
       background: #ffffff; border: 2px solid #f59e0b;
@@ -115,14 +111,12 @@
     .resize-handle.e  { top: 50%; right: -6px; transform: translateY(-50%); cursor: ew-resize; }
     .resize-handle.s  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
 
-    /* 4-Corner Homography Pin Handles */
     .pin-handle {
       position: absolute; width: 14px; height: 14px; border-radius: 50%;
       background: #ec4899; border: 2px solid #fff; cursor: crosshair; z-index: 60;
       transform: translate(-50%, -50%);
     }
 
-    /* Interactive Hotspot Pin */
     .hotspot-pin {
       width: 100%; height: 100%; border-radius: 9999px;
       background: radial-gradient(circle, #fbbf24 30%, rgba(245,158,11,0.35) 70%);
@@ -130,14 +124,12 @@
       box-shadow: 0 0 18px rgba(251, 191, 36, 0.85); cursor: pointer;
     }
 
-    /* Floor reflection effect */
     .has-reflection::after {
       content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 45%;
       background: linear-gradient(to bottom, rgba(255,235,200,0.22), transparent);
       transform: scaleY(-1); pointer-events: none; filter: blur(3px);
     }
 
-    /* Fullscreen Presentation Mode */
     body.presenting #sidebar,
     body.presenting #top-bar,
     body.presenting .delete-x,
@@ -148,7 +140,6 @@
     #present-hud { display: none; }
     body.presenting #present-hud { display: flex; }
 
-    /* Visitor Mode */
     body.visitor-mode #sidebar,
     body.visitor-mode .delete-x,
     body.visitor-mode .resize-handle,
@@ -161,7 +152,6 @@
     body.visitor-mode #btn-exit-visitor { display: inline-block !important; }
     body.visitor-mode .scene-item { cursor: pointer; }
 
-    /* Shop & Modals */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
       display: none; align-items: center; justify-content: center; z-index: 90; padding: 16px;
@@ -194,7 +184,7 @@
     <div class="flex items-center gap-2 min-w-0">
       <span class="font-bold text-amber-400 tracking-wide whitespace-nowrap">SANCTUARY 360°</span>
       <input id="room-title" type="text" value="Memorial Sanctuary Hall" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-40 focus:outline-none focus:border-amber-500" />
-      <span id="status-msg" class="text-slate-400 italic truncate max-w-[190px]">Ready</span>
+      <span id="status-msg" class="text-slate-400 italic truncate max-w-[220px]">Ready</span>
     </div>
 
     <div class="flex items-center gap-1.5 flex-wrap justify-end">
@@ -210,7 +200,7 @@
       <label id="btn-load-json" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer">
         Load JSON <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
       </label>
-      <button id="btn-save-cloud" onclick="saveToCloud()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded">Publish Link</button>
+      <button id="btn-save-cloud" onclick="saveToCloud()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded">Create Guest Link</button>
       <button onclick="togglePresentation(true)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded">Present</button>
 
       <button id="btn-exit-visitor" onclick="exitVisitorMode()" class="hidden px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-medium">Creator Studio</button>
@@ -259,7 +249,6 @@
   <!-- Right Studio Sidebar -->
   <div id="sidebar" class="fixed top-12 right-0 bottom-0 w-80 bg-slate-950/95 backdrop-blur border-l border-slate-800 overflow-y-auto p-3 z-30 text-xs space-y-3.5">
 
-    <!-- Hall & Basket Status Strip -->
     <div class="bg-slate-900 border border-slate-800 rounded p-2 space-y-1">
       <div class="flex justify-between items-center">
         <span class="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">Hall ID</span>
@@ -283,7 +272,6 @@
         </label>
       </div>
 
-      <!-- Direct Video or YouTube Backdrop URL -->
       <div class="space-y-1 bg-slate-900/90 p-2 rounded border border-slate-800">
         <div class="text-[11px] text-slate-400">Backdrop Source (Image / MP4 / YouTube)</div>
         <div class="flex gap-1">
@@ -357,7 +345,6 @@
         </div>
       </div>
 
-      <!-- Text Layer Editor (visible only when text item selected) -->
       <div id="text-editor" class="hidden space-y-1.5 bg-slate-900 p-2 rounded border border-sky-700/50">
         <textarea id="txt-content-inp" rows="2" placeholder="On-screen tribute or title text..." oninput="updateProp('textContent', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200"></textarea>
         <div class="grid grid-cols-2 gap-1.5">
@@ -390,7 +377,6 @@
         </div>
       </div>
 
-      <!-- Hotspot Text Editor (visible only when hotspot selected) -->
       <div id="hotspot-editor" class="hidden space-y-1.5 bg-slate-900 p-2 rounded border border-slate-800">
         <input id="hs-title-inp" type="text" placeholder="Hotspot Title" oninput="updateProp('hsTitle', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200" />
         <textarea id="hs-body-inp" rows="2" placeholder="Memorial message or note..." oninput="updateProp('hsBody', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200"></textarea>
@@ -411,7 +397,6 @@
         </label>
       </div>
 
-      <!-- Dimensions -->
       <div class="grid grid-cols-2 gap-2">
         <div>
           <span class="text-slate-400">Width (px)</span>
@@ -423,7 +408,6 @@
         </div>
       </div>
 
-      <!-- 3D Perspective Controls -->
       <div>
         <div class="flex justify-between text-slate-400">
           <span>3D Floor Tilt (rotateX)</span>
@@ -452,7 +436,6 @@
         <input id="inp-rz" type="range" min="-180" max="180" value="0" oninput="updateProp('rz', +this.value)" class="w-full accent-amber-500" />
       </div>
 
-      <!-- Opacity & Blend Mode -->
       <div>
         <div class="flex justify-between text-slate-400"><span>Opacity</span><span id="val-op">100%</span></div>
         <input id="inp-op" type="range" min="0.05" max="1" step="0.01" value="1" oninput="updateProp('opacity', +this.value)" class="w-full accent-amber-500" />
@@ -470,7 +453,6 @@
         </select>
       </div>
 
-      <!-- Color, Lighting & Depth Filters -->
       <div class="space-y-1.5 pt-1">
         <div class="flex justify-between text-slate-400">
           <span>Lighting &amp; Color Match</span>
@@ -504,7 +486,6 @@
         </div>
       </div>
 
-      <!-- 4-Corner Warp & Z-Order -->
       <div class="grid grid-cols-3 gap-1.5 pt-1">
         <button id="pin-btn" onclick="toggleCornerPin()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-700">4-Corner Warp</button>
         <button onclick="shiftLayer(1)" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Bring Front</button>
@@ -566,7 +547,6 @@
       </div>
 
       <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
-        <!-- Catalog Tab -->
         <div id="shop-pane-catalog" class="space-y-3">
           <div class="flex flex-wrap gap-2 bg-slate-900 p-2.5 rounded border border-slate-800 items-center">
             <select id="shop-cat-filter" onchange="renderCatalog()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200">
@@ -583,7 +563,6 @@
           <div id="catalog-grid" class="catalog-grid"></div>
         </div>
 
-        <!-- Pickup Basket & Register Tab -->
         <div id="shop-pane-register" class="hidden space-y-2">
           <div class="bg-slate-900 p-2.5 rounded border border-slate-800 text-slate-400">
             Visitor gifts are held in the Creator's Pickup Basket until you click <strong class="text-amber-300">Pick Up &amp; Place in Hall</strong> to drop them onto the 3D canvas.
@@ -591,7 +570,6 @@
           <div id="register-list" class="space-y-2"></div>
         </div>
 
-        <!-- Wishlist Tab -->
         <div id="shop-pane-wishlist" class="hidden space-y-3">
           <div class="bg-slate-900 p-3 rounded border border-slate-800 flex flex-wrap gap-2">
             <input id="wish-name-inp" type="text" placeholder="Request an emblem to stock..." class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 flex-1 min-w-[180px]" />
@@ -601,7 +579,6 @@
           <div id="wishlist-list" class="space-y-2"></div>
         </div>
 
-        <!-- Exchanges & Refunds Tab -->
         <div id="shop-pane-exchanges" class="hidden space-y-3">
           <div id="exchange-list" class="space-y-2"></div>
           <div class="bg-slate-900 p-3 rounded border border-slate-800 space-y-2">
@@ -635,16 +612,13 @@
   </div>
 
   <script>
-    // =========================================================
-    // 1. SUPABASE & CATALOG CONFIGURATION
-    // =========================================================
     const SUPABASE_URL = "https://mpcsmzywyyzmczarifgq.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDkyNjYsImV4cCI6MjExMjU4NTI2Nn0.hGSzz8s5OP-VwYR7ZVWIQYXak7ZN9OMO-FwhZBOSOqA";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM5MzMzODUsImV4cCI6MjA4OTUwOTM4NX0.NehJ95m5_7tY4v_t7X5yO_X1t6t0r7p1m5v9w4x2z0c";
     const BUCKET_NAME = "collage-media";
 
-    const sb = (SUPABASE_URL.startsWith("https://YOUR_"))
-      ? null
-      : window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes("YOUR_"))
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
 
     const SHOP_CATALOG = [
       {
@@ -699,9 +673,6 @@
       }
     ];
 
-    // =========================================================
-    // 2. APPLICATION STATE
-    // =========================================================
     const urlParams = new URLSearchParams(window.location.search);
     const sharedRoomId = urlParams.get("room");
 
@@ -763,9 +734,6 @@
         : "No pending visitor gifts in basket.";
     }
 
-    // =========================================================
-    // 3. CAMERA PAN, ZOOM, WALK & SPATIAL AUDIO UPDATE
-    // =========================================================
     function applyCamera() {
       if (worldRafId) return;
       worldRafId = requestAnimationFrame(() => {
@@ -902,9 +870,6 @@
       applyCamera();
     }, { passive: false });
 
-    // =========================================================
-    // 4. PERSPECTIVE AUTO-SCALING & MATRIX3D HOMOGRAPHY
-    // =========================================================
     function getPerspectiveScale(y) {
       const norm = Math.max(0, Math.min(1.5, y / 1350));
       return 0.35 + norm * 0.95;
@@ -945,9 +910,6 @@
       return `matrix3d(${a},${d},0,${g}, ${b},${e},0,${hh}, 0,0,1,0, ${c},${f},0,1)`;
     }
 
-    // =========================================================
-    // 5. BACKDROP (IMAGE, VIDEO, YOUTUBE) & MEDIA UPLOADS
-    // =========================================================
     function extractYouTubeId(url) {
       if (!url) return null;
       const m = String(url).trim().match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
@@ -1124,9 +1086,6 @@
       renderLayersList();
     }
 
-    // =========================================================
-    // 6. RENDER ITEMS, TEXT, RESIZE HANDLES & CORNER WARP
-    // =========================================================
     function renderItems() {
       itemsLayer.innerHTML = "";
       videoEls.clear();
@@ -1279,9 +1238,6 @@
       });
     }
 
-    // =========================================================
-    // 7. INSPECTOR, LAYERS LIST & PRESETS
-    // =========================================================
     function syncInspectorFields(item) {
       document.getElementById("inp-w").value = Math.round(item.w);
       document.getElementById("inp-h").value = Math.round(item.h);
@@ -1448,9 +1404,6 @@
       document.getElementById("hotspot-modal").classList.add("hidden");
     }
 
-    // =========================================================
-    // 8. AMBIENT AUDIO, SYNTH ORGAN PAD & GUIDED TOUR
-    // =========================================================
     function uploadAudio(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -1547,9 +1500,6 @@
       }
     }
 
-    // =========================================================
-    // 9. CREATOR AUTH, SUPABASE PUBLISH, JSON & VISITOR MODE
-    // =========================================================
     function openAuthModal() {
       if (!sb) return setStatus("Configure Supabase URL & Key first for cloud login");
       document.getElementById("auth-msg").textContent = "";
@@ -1613,28 +1563,52 @@
       window.location.href = window.location.href.split("?")[0];
     }
 
-    async function saveToCloud() {
+    async function ensureRoomPersisted(copyLink = false) {
       state.title = document.getElementById("room-title").value;
-      if (!sb) {
+      const saveLocal = (reasonMsg) => {
         const localId = state.id || "local-" + Date.now();
         state.id = localId;
         localStorage.setItem("sanctuary_room_" + localId, JSON.stringify(state));
         const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(localId)}`;
         window.history.replaceState({}, "", `?room=${encodeURIComponent(localId)}`);
-        await navigator.clipboard.writeText(shareUrl).catch(() => {});
+        if (copyLink) navigator.clipboard.writeText(shareUrl).catch(() => {});
         updateHallMetaUI();
-        setStatus("Saved locally & copied share link");
-        return;
+        setStatus(reasonMsg);
+        return localId;
+      };
+
+      if (!sb) {
+        return saveLocal(copyLink ? "Saved locally & copied guest link" : "Saved locally");
       }
-      setStatus("Publishing room...");
-      const { data, error } = await sb.from("rooms").insert({ title: state.title, scene_data: state }).select().single();
-      if (error) return setStatus("Error: " + error.message);
+
+      const payload = { title: state.title, scene_data: state };
+      if (currentUser?.id) payload.user_id = currentUser.id;
+
+      const query = (state.id && !String(state.id).startsWith("local-"))
+        ? sb.from("rooms").update(payload).eq("id", state.id).select().single()
+        : sb.from("rooms").insert(payload).select().single();
+
+      const { data, error } = await query;
+      if (error) {
+        const isRls403 = error.code === "42501" || /row-level security|permission denied|403/i.test(error.message || "");
+        if (isRls403) {
+          return saveLocal("Supabase RLS 403: using local guest link (add insert policy on rooms)");
+        }
+        setStatus("Error: " + error.message);
+        return null;
+      }
+
       state.id = data.id;
       const shareUrl = `${window.location.origin}${window.location.pathname}?room=${data.id}`;
       window.history.replaceState({}, "", `?room=${data.id}`);
-      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      if (copyLink) await navigator.clipboard.writeText(shareUrl).catch(() => {});
       updateHallMetaUI();
-      setStatus("Published! Share link copied to clipboard");
+      setStatus(copyLink ? "Guest link created & copied!" : "Hall saved to cloud");
+      return data.id;
+    }
+
+    async function saveToCloud() {
+      await ensureRoomPersisted(true);
     }
 
     async function loadFromUrlParam() {
@@ -1687,9 +1661,6 @@
       reader.readAsText(file);
     }
 
-    // =========================================================
-    // 10. SHOP, GIFTING, PICKUP BASKET, WISHLIST & HANDYPAY
-    // =========================================================
     function getAllOrders() {
       return JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
     }
@@ -1703,7 +1674,10 @@
       return getAllOrders().filter(o => o.hall_key === key);
     }
 
-    function openShopModal(tab = "catalog") {
+    async function openShopModal(tab = "catalog") {
+      if (!isVisitorMode && !state.id) {
+        await ensureRoomPersisted(false);
+      }
       document.getElementById("shop-subtitle").textContent = isVisitorMode
         ? "Gift a memorial emblem to this Hall via HandyPay. Gifts go to the Creator's Pickup Basket."
         : "Buy emblems for your 3D Sanctuary Hall or pick up gifts sent by visitors.";
@@ -1996,9 +1970,6 @@
       renderExchanges();
     }
 
-    // =========================================================
-    // 11. INITIALIZATION
-    // =========================================================
     async function bootstrap() {
       if (isVisitorMode) {
         document.body.classList.add("visitor-mode");
