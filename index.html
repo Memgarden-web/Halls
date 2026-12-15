@@ -3,13 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>360° Panoramic Collage Studio</title>
+  <title>360° Panoramic Sanctuary Collage Studio &amp; Shop</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; user-select: none; }
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0c10; color: #f3f4f6; font-family: system-ui, -apple-system, sans-serif; }
-    #viewport { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; perspective: 1200px; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #090a0f; color: #f3f4f6;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #viewport {
+      position: relative; width: 100%; height: 100%;
+      overflow: hidden; cursor: grab; perspective: 1300px;
+    }
     #viewport:active { cursor: grabbing; }
     #world {
       position: absolute; left: 50%; top: 50%;
@@ -19,148 +26,424 @@
       transform-origin: center center;
       will-change: transform;
     }
+    #backdrop-layer {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      z-index: 0; pointer-events: none; overflow: hidden;
+    }
     #backdrop {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; z-index: 0; pointer-events: none;
+      object-fit: cover; pointer-events: none;
     }
+    #backdrop-video {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; pointer-events: none; display: none;
+    }
+    #backdrop-yt {
+      position: absolute; top: 50%; left: 50%;
+      width: 120%; height: 120%;
+      transform: translate(-50%, -50%);
+      border: 0; pointer-events: none; display: none;
+    }
+    #items-layer {
+      position: relative; width: 100%; height: 100%; z-index: 2;
+    }
+
     .scene-item {
       position: absolute; transform-style: preserve-3d;
-      cursor: move; transition: box-shadow 0.15s ease;
+      cursor: move; transition: box-shadow 0.12s ease;
+      will-change: transform, left, top;
     }
     .scene-item.selected { outline: 2px solid #f59e0b; }
     .scene-item.locked { cursor: not-allowed; }
+    .scene-item.hidden-layer { opacity: 0.12 !important; pointer-events: none; }
+
+    body.is-dragging .scene-item { transition: none; }
+    body.is-dragging .text-box-inner { animation-play-state: paused !important; }
+
+    /* Text Layer in 3D World */
+    .scene-item.text-item {
+      background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      padding: 8px 14px;
+    }
+    .text-box-inner {
+      width: 100%; height: 100%;
+      display: flex; align-items: center;
+      white-space: pre-wrap; word-break: break-word;
+      pointer-events: none; line-height: 1.2;
+    }
+
+    /* Title Animations */
+    @keyframes animFadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes animSlideUp { 0% { opacity: 0; transform: translateY(28px); } 100% { opacity: 1; transform: translateY(0); } }
+    @keyframes animSlideLeft { 0% { opacity: 0; transform: translateX(36px); } 100% { opacity: 1; transform: translateX(0); } }
+    @keyframes animZoomPop { 0% { opacity: 0; transform: scale(0.72); } 70% { opacity: 1; transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+    @keyframes animFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
+    @keyframes animPulseGlow { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.03); filter: brightness(1.25); } }
+    @keyframes animNeonFlicker { 0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: 0.45; } }
+    @keyframes animTypewriter { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 0 0 0); } }
+
+    .anim-fade-in { animation: animFadeIn 1.1s ease-out both; }
+    .anim-slide-up { animation: animSlideUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .anim-slide-left { animation: animSlideLeft 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .anim-zoom-pop { animation: animZoomPop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    .anim-float { animation: animFloat 3.2s ease-in-out infinite; }
+    .anim-pulse { animation: animPulseGlow 2.4s ease-in-out infinite; }
+    .anim-flicker { animation: animNeonFlicker 3.5s linear infinite; }
+    .anim-typewriter { animation: animTypewriter 1.8s steps(30, end) both; }
+
+    /* Small translucent corner X delete button */
     .delete-x {
       position: absolute; top: 6px; right: 6px; width: 22px; height: 22px;
-      border-radius: 9999px; background: rgba(15, 23, 42, 0.55);
+      border-radius: 9999px; background: rgba(15, 23, 42, 0.65);
       color: #fff; font-size: 13px; line-height: 20px; text-align: center;
       border: 1px solid rgba(255,255,255,0.3); cursor: pointer; z-index: 50;
-      backdrop-filter: blur(4px); opacity: 0.75; transition: opacity 0.15s, background 0.15s;
+      opacity: 0.8; transition: opacity 0.15s, background 0.15s;
     }
-    .delete-x:hover { opacity: 1; background: rgba(220, 38, 38, 0.85); }
+    .delete-x:hover { opacity: 1; background: rgba(220, 38, 38, 0.9); }
+
+    /* Interactive Resize Handles */
+    .resize-handle {
+      position: absolute; width: 13px; height: 13px;
+      background: #ffffff; border: 2px solid #f59e0b;
+      border-radius: 3px; z-index: 55;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    }
+    .resize-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .resize-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .resize-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .resize-handle.e  { top: 50%; right: -6px; transform: translateY(-50%); cursor: ew-resize; }
+    .resize-handle.s  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+
+    /* 4-Corner Homography Pin Handles */
     .pin-handle {
       position: absolute; width: 14px; height: 14px; border-radius: 50%;
-      background: #f59e0b; border: 2px solid #fff; cursor: crosshair; z-index: 60;
+      background: #ec4899; border: 2px solid #fff; cursor: crosshair; z-index: 60;
       transform: translate(-50%, -50%);
     }
+
+    /* Interactive Hotspot Pin */
+    .hotspot-pin {
+      width: 100%; height: 100%; border-radius: 9999px;
+      background: radial-gradient(circle, #fbbf24 30%, rgba(245,158,11,0.35) 70%);
+      border: 2px solid #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.85); cursor: pointer;
+    }
+
+    /* Floor reflection effect */
+    .has-reflection::after {
+      content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 45%;
+      background: linear-gradient(to bottom, rgba(255,235,200,0.22), transparent);
+      transform: scaleY(-1); pointer-events: none; filter: blur(3px);
+    }
+
+    /* Fullscreen Presentation Mode */
     body.presenting #sidebar,
     body.presenting #top-bar,
     body.presenting .delete-x,
+    body.presenting .resize-handle,
     body.presenting .pin-handle { display: none !important; }
     body.presenting .scene-item.selected { outline: none !important; }
-    #exit-present { display: none; }
-    body.presenting #exit-present { display: flex; }
+    body.presenting .scene-item.hidden-layer { display: none !important; }
+    #present-hud { display: none; }
+    body.presenting #present-hud { display: flex; }
+
+    /* Visitor Mode */
+    body.visitor-mode #sidebar,
+    body.visitor-mode .delete-x,
+    body.visitor-mode .resize-handle,
+    body.visitor-mode .pin-handle,
+    body.visitor-mode #btn-save-cloud,
+    body.visitor-mode #btn-save-json,
+    body.visitor-mode #btn-load-json,
+    body.visitor-mode #btn-open-auth,
+    body.visitor-mode #btn-logout { display: none !important; }
+    body.visitor-mode #btn-exit-visitor { display: inline-block !important; }
+    body.visitor-mode .scene-item { cursor: pointer; }
+
+    /* Shop & Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: none; align-items: center; justify-content: center; z-index: 90; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+      width: 420px; max-width: 100%; padding: 20px; color: #f8fafc;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+    }
+    .modal-card.shop-card {
+      width: 920px; max-height: 88vh; display: flex; flex-direction: column; padding: 0; overflow: hidden;
+    }
+    .shop-tab.active { background: #1e293b; color: #fbbf24; border-color: #f59e0b; }
+    .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 12px; }
+    .catalog-card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+
+    input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea {
+      user-select: text;
+    }
   </style>
 </head>
 <body>
 
-  <div id="top-bar" class="fixed top-0 left-0 right-0 h-12 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 flex items-center justify-between z-40 text-xs">
-    <div class="flex items-center gap-3">
-      <span class="font-semibold text-amber-400 text-sm tracking-wide">SANCTUARY COLLAGE STUDIO</span>
-      <input id="room-title" type="text" value="Memorial Sanctuary Hall" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-48 focus:outline-none focus:border-amber-500" />
-      <span id="status-msg" class="text-slate-400 italic">Ready</span>
+  <!-- Top Navigation & Action Bar -->
+  <div id="top-bar" class="fixed top-0 left-0 right-0 h-12 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 flex items-center justify-between z-40 text-xs gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="font-bold text-amber-400 tracking-wide whitespace-nowrap">SANCTUARY 360°</span>
+      <input id="room-title" type="text" value="Memorial Sanctuary Hall" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-40 focus:outline-none focus:border-amber-500" />
+      <span id="status-msg" class="text-slate-400 italic truncate max-w-[190px]">Ready</span>
     </div>
-    <div class="flex items-center gap-2">
-      <button onclick="resetCamera()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Reset View</button>
-      <button onclick="exportJSON()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Save JSON</button>
-      <label class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer">
+
+    <div class="flex items-center gap-1.5 flex-wrap justify-end">
+      <button onclick="openShopModal('catalog')" class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded flex items-center gap-1">
+        <span>✦ Go To Shop or Gift This Hall</span>
+        <span id="basket-badge" class="bg-slate-950 text-amber-300 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+      </button>
+
+      <button onclick="stepWalk(0.12)" title="Walk Closer" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Walk In +</button>
+      <button onclick="stepWalk(-0.12)" title="Walk Back" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Walk Out -</button>
+      <button onclick="resetCamera()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Reset View</button>
+      <button id="btn-save-json" onclick="exportJSON()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Save JSON</button>
+      <label id="btn-load-json" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer">
         Load JSON <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
       </label>
-      <button onclick="saveToCloud()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded">Publish & Share Link</button>
-      <button onclick="togglePresentation(true)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded">Present</button>
+      <button id="btn-save-cloud" onclick="saveToCloud()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded">Publish Link</button>
+      <button onclick="togglePresentation(true)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded">Present</button>
+
+      <button id="btn-exit-visitor" onclick="exitVisitorMode()" class="hidden px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-medium">Creator Studio</button>
+      <span id="user-badge" class="text-slate-400 px-1">Guest</span>
+      <button id="btn-open-auth" onclick="openAuthModal()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-medium">Login / Sign Up</button>
+      <button id="btn-logout" onclick="logoutCreator()" class="hidden px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-300 rounded">Sign Out</button>
     </div>
   </div>
 
-  <button id="exit-present" onclick="togglePresentation(false)" class="fixed top-4 right-4 z-50 px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-white text-xs rounded-full border border-slate-700 backdrop-blur items-center gap-2">
-    Exit Presentation (Esc)
-  </button>
+  <!-- Presentation Mode Floating Controls -->
+  <div id="present-hud" class="fixed top-4 right-4 z-50 gap-2 items-center">
+    <button onclick="toggleAudio()" id="present-audio-btn" class="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-amber-300 text-xs rounded-full border border-slate-700 backdrop-blur">
+      Audio Play/Pause
+    </button>
+    <button onclick="toggleTour()" id="present-tour-btn" class="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-indigo-300 text-xs rounded-full border border-slate-700 backdrop-blur">
+      Tour
+    </button>
+    <button onclick="togglePresentation(false)" class="px-3.5 py-1.5 bg-slate-900/85 hover:bg-slate-800 text-white text-xs rounded-full border border-slate-700 backdrop-blur">
+      Exit Presentation (Esc)
+    </button>
+  </div>
 
+  <!-- Hotspot Modal Popup -->
+  <div id="hotspot-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onclick="closeHotspotModal()">
+    <div class="bg-slate-900 border border-amber-500/50 rounded-xl max-w-md w-full p-5 shadow-2xl space-y-3" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center">
+        <h3 id="hm-title" class="text-base font-semibold text-amber-400">Sanctuary Note</h3>
+        <button onclick="closeHotspotModal()" class="text-slate-400 hover:text-white text-lg">×</button>
+      </div>
+      <p id="hm-body" class="text-sm text-slate-200 leading-relaxed whitespace-pre-line"></p>
+    </div>
+  </div>
+
+  <!-- Shared 3D Panoramic World Viewport -->
   <div id="viewport">
     <div id="world">
-      <img id="backdrop" src="https://images.unsplash.com/photo-1548625149-fc4a29cf7092?auto=format&fit=crop&w=2400&q=85" alt="Sanctuary Backdrop" />
+      <div id="backdrop-layer">
+        <img id="backdrop" src="https://images.unsplash.com/photo-1548625149-fc4a29cf7092?auto=format&fit=crop&w=2400&q=85" alt="Sanctuary Backdrop" />
+        <video id="backdrop-video" autoplay loop muted playsinline></video>
+        <iframe id="backdrop-yt" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
       <div id="items-layer"></div>
     </div>
   </div>
 
-  <div id="sidebar" class="fixed top-12 right-0 bottom-0 w-80 bg-slate-950/95 backdrop-blur border-l border-slate-800 overflow-y-auto p-3 z-30 text-xs space-y-4">
+  <!-- Right Studio Sidebar -->
+  <div id="sidebar" class="fixed top-12 right-0 bottom-0 w-80 bg-slate-950/95 backdrop-blur border-l border-slate-800 overflow-y-auto p-3 z-30 text-xs space-y-3.5">
 
+    <!-- Hall & Basket Status Strip -->
+    <div class="bg-slate-900 border border-slate-800 rounded p-2 space-y-1">
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">Hall ID</span>
+        <span id="hall-id-label" class="font-mono text-sky-300 text-[11px]">draft-local</span>
+      </div>
+      <div id="basket-summary-text" class="text-slate-400 text-[11px]">No pending visitor gifts in basket.</div>
+    </div>
+
+    <!-- 1. Backdrop, Text, Media & Interactive Hotspots -->
     <div class="space-y-2 border-b border-slate-800 pb-3">
-      <div class="font-semibold text-slate-300 uppercase tracking-wider">1. Scene & Media</div>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="px-2 py-2 bg-slate-800 hover:bg-slate-700 rounded text-center cursor-pointer border border-slate-700">
-          Swap Backdrop
-          <input type="file" accept="image/*" onchange="uploadBackdrop(event)" class="hidden" />
+      <div class="font-semibold text-slate-300 uppercase tracking-wider">1. Backdrop, Text &amp; Media</div>
+
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-center cursor-pointer border border-slate-700">
+          Img / Video BG
+          <input type="file" accept="image/*,video/*" onchange="uploadBackdrop(event)" class="hidden" />
         </label>
-        <label class="px-2 py-2 bg-amber-600/90 hover:bg-amber-500 text-white font-medium rounded text-center cursor-pointer">
-          + Photo / Video / GIF
+        <label class="px-2 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded text-center cursor-pointer">
+          + Photo / Video
           <input type="file" accept="image/*,video/*" onchange="uploadMedia(event)" class="hidden" />
         </label>
       </div>
-      <div class="flex gap-1.5 pt-1">
-        <input id="yt-url" type="text" placeholder="Paste YouTube URL..." class="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-slate-200" />
-        <button onclick="addYouTube()" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded font-medium">Add YT</button>
+
+      <!-- Direct Video or YouTube Backdrop URL -->
+      <div class="space-y-1 bg-slate-900/90 p-2 rounded border border-slate-800">
+        <div class="text-[11px] text-slate-400">Backdrop Source (Image / MP4 / YouTube)</div>
+        <div class="flex gap-1">
+          <select id="bg-mode" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 text-[11px]">
+            <option value="auto">Auto</option>
+            <option value="image">Image</option>
+            <option value="video">MP4 / Video</option>
+            <option value="youtube">YouTube</option>
+          </select>
+          <input id="bg-url-inp" type="text" placeholder="MP4, Cloudinary, or YouTube URL..." class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200 text-[11px]" />
+          <button onclick="applyBackdropUrl()" class="px-2 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded font-medium text-[11px]">Set</button>
+        </div>
+      </div>
+
+      <div class="flex gap-1.5">
+        <input id="yt-url" type="text" placeholder="Embed YouTube layer URL..." class="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-slate-200" />
+        <button onclick="addYouTube()" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded font-medium">+ YT</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5">
+        <button onclick="addTextLayer()" class="py-1.5 bg-sky-700 hover:bg-sky-600 text-white font-medium rounded">
+          + Text / Title
+        </button>
+        <button onclick="addHotspot()" class="py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded border border-slate-700">
+          + Info Hotspot
+        </button>
       </div>
     </div>
 
+    <!-- 2. Ambient & Spatial Audio -->
     <div class="space-y-2 border-b border-slate-800 pb-3">
-      <div class="font-semibold text-slate-300 uppercase tracking-wider">2. Sanctuary Audio</div>
+      <div class="font-semibold text-slate-300 uppercase tracking-wider">2. Sanctuary &amp; Spatial Audio</div>
       <div class="flex gap-1.5">
         <label class="flex-1 px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-center cursor-pointer border border-slate-700">
-          Upload MP3/WAV
+          Upload MP3 / WAV
           <input type="file" accept="audio/*" onchange="uploadAudio(event)" class="hidden" />
         </label>
-        <button id="audio-toggle-btn" onclick="toggleAudio()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded font-medium">Play</button>
+        <button onclick="toggleSynthPad()" id="synth-btn" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded border border-slate-700">
+          Organ Pad
+        </button>
+        <button id="audio-toggle-btn" onclick="toggleAudio()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-medium">Play</button>
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-slate-400">Volume</span>
-        <input id="audio-vol" type="range" min="0" max="1" step="0.01" value="0.7" oninput="updateAudioVol(this.value)" class="flex-1 accent-amber-500" />
+        <span class="text-slate-400">Master Vol</span>
+        <input id="audio-vol" type="range" min="0" max="1" step="0.01" value="0.75" oninput="updateAudioVol(this.value)" class="flex-1 accent-amber-500" />
       </div>
       <audio id="bg-audio" loop></audio>
     </div>
 
+    <!-- 3. Guided Camera Tour Keyframes -->
     <div class="space-y-2 border-b border-slate-800 pb-3">
       <div class="flex items-center justify-between">
         <span class="font-semibold text-slate-300 uppercase tracking-wider">3. Guided Camera Tour</span>
         <span id="kf-count" class="text-slate-400">0 stops</span>
       </div>
       <div class="grid grid-cols-2 gap-1.5">
-        <button onclick="addKeyframe()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-700">+ Capture View</button>
+        <button onclick="addKeyframe()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-700">+ Capture Stop</button>
         <button id="tour-btn" onclick="toggleTour()" class="px-2 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-medium">Play Tour</button>
       </div>
       <div id="kf-list" class="space-y-1 max-h-24 overflow-y-auto"></div>
     </div>
 
-    <div id="inspector" class="space-y-2.5 hidden">
+    <!-- 4. Selected Object Inspector -->
+    <div id="inspector" class="space-y-2.5 hidden border-b border-slate-800 pb-3">
       <div class="flex items-center justify-between">
-        <span class="font-semibold text-amber-400 uppercase tracking-wider">Selected Object</span>
+        <span class="font-semibold text-amber-400 uppercase tracking-wider">4. Selected Object</span>
         <div class="flex gap-1">
-          <button onclick="toggleLock()" id="lock-btn" class="px-2 py-0.5 bg-slate-800 rounded">Lock</button>
-          <button onclick="deleteSelected()" class="px-2 py-0.5 bg-red-900/80 hover:bg-red-700 text-red-100 rounded">Delete</button>
+          <button onclick="toggleVisibility()" id="vis-btn" class="px-1.5 py-0.5 bg-slate-800 rounded">Hide</button>
+          <button onclick="toggleLock()" id="lock-btn" class="px-1.5 py-0.5 bg-slate-800 rounded">Lock</button>
+          <button onclick="deleteSelected()" class="px-1.5 py-0.5 bg-red-900/80 hover:bg-red-700 text-red-100 rounded">Delete</button>
         </div>
       </div>
 
-      <label class="flex items-center gap-2 text-slate-300">
-        <input type="checkbox" id="auto-scale-chk" onchange="updateProp('autoScale', this.checked)" class="accent-amber-500" />
-        Real-Time Floor Perspective Auto-Scale
-      </label>
+      <!-- Text Layer Editor (visible only when text item selected) -->
+      <div id="text-editor" class="hidden space-y-1.5 bg-slate-900 p-2 rounded border border-sky-700/50">
+        <textarea id="txt-content-inp" rows="2" placeholder="On-screen tribute or title text..." oninput="updateProp('textContent', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200"></textarea>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select id="txt-font-sel" onchange="updateProp('fontFamily', this.value)" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 text-[11px]">
+            <option value="'Georgia', serif">Editorial Serif</option>
+            <option value="system-ui, -apple-system, sans-serif">Modern Sans</option>
+            <option value="'Courier New', monospace">Typewriter Mono</option>
+            <option value="'Impact', 'Arial Black', sans-serif">Bold Display</option>
+          </select>
+          <input id="txt-size-inp" type="number" min="12" max="180" value="44" oninput="updateProp('fontSize', +this.value || 24)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200 text-[11px]" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="txt-color-inp" type="color" value="#ffffff" oninput="updateProp('textColor', this.value)" class="h-7 w-10 bg-slate-950 border border-slate-700 rounded cursor-pointer" />
+          <select id="txt-align-sel" onchange="updateProp('textAlign', this.value)" class="flex-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 text-[11px]">
+            <option value="center">Center</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+          <select id="txt-anim-sel" onchange="updateProp('textAnim', this.value)" class="flex-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 text-[11px]">
+            <option value="none">No Anim</option>
+            <option value="fade-in">Fade In</option>
+            <option value="slide-up">Slide Up</option>
+            <option value="slide-left">Slide Left</option>
+            <option value="zoom-pop">Zoom Pop</option>
+            <option value="typewriter">Typewriter</option>
+            <option value="float">Float</option>
+            <option value="pulse">Pulse Glow</option>
+            <option value="flicker">Neon Flicker</option>
+          </select>
+        </div>
+      </div>
 
+      <!-- Hotspot Text Editor (visible only when hotspot selected) -->
+      <div id="hotspot-editor" class="hidden space-y-1.5 bg-slate-900 p-2 rounded border border-slate-800">
+        <input id="hs-title-inp" type="text" placeholder="Hotspot Title" oninput="updateProp('hsTitle', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200" />
+        <textarea id="hs-body-inp" rows="2" placeholder="Memorial message or note..." oninput="updateProp('hsBody', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200"></textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label class="flex items-center gap-2 text-slate-300">
+          <input type="checkbox" id="auto-scale-chk" onchange="updateProp('autoScale', this.checked)" class="accent-amber-500" />
+          Real-Time Floor Perspective Auto-Scale
+        </label>
+        <label class="flex items-center gap-2 text-slate-300">
+          <input type="checkbox" id="reflect-chk" onchange="updateProp('reflection', this.checked)" class="accent-amber-500" />
+          Marble Floor Reflection Glow
+        </label>
+        <label id="spatial-row" class="hidden flex items-center gap-2 text-slate-300">
+          <input type="checkbox" id="spatial-chk" onchange="updateProp('spatialAudio', this.checked)" class="accent-amber-500" />
+          Spatial Distance Audio (Video Sound)
+        </label>
+      </div>
+
+      <!-- Dimensions -->
       <div class="grid grid-cols-2 gap-2">
         <div>
           <span class="text-slate-400">Width (px)</span>
-          <input id="inp-w" type="number" oninput="updateProp('w', +this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1" />
+          <input id="inp-w" type="number" oninput="updateSize('w', +this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1" />
         </div>
         <div>
           <span class="text-slate-400">Height (px)</span>
-          <input id="inp-h" type="number" oninput="updateProp('h', +this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1" />
+          <input id="inp-h" type="number" oninput="updateSize('h', +this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1" />
         </div>
       </div>
 
+      <!-- 3D Perspective Controls -->
       <div>
-        <div class="flex justify-between text-slate-400"><span>3D Floor Tilt (rotateX)</span><span id="val-rx">0°</span></div>
+        <div class="flex justify-between text-slate-400">
+          <span>3D Floor Tilt (rotateX)</span>
+          <div>
+            <button onclick="updateProp('rx', 62)" class="text-amber-400 underline mr-1">Lay Flat</button>
+            <span id="val-rx">0°</span>
+          </div>
+        </div>
         <input id="inp-rx" type="range" min="-80" max="80" value="0" oninput="updateProp('rx', +this.value)" class="w-full accent-amber-500" />
       </div>
 
       <div>
-        <div class="flex justify-between text-slate-400"><span>3D Wall Skew (rotateY)</span><span id="val-ry">0°</span></div>
+        <div class="flex justify-between text-slate-400">
+          <span>3D Wall Skew (rotateY)</span>
+          <div>
+            <button onclick="updateProp('ry', -42)" class="text-amber-400 underline mr-1">L-Wall</button>
+            <button onclick="updateProp('ry', 42)" class="text-amber-400 underline mr-1">R-Wall</button>
+            <span id="val-ry">0°</span>
+          </div>
+        </div>
         <input id="inp-ry" type="range" min="-80" max="80" value="0" oninput="updateProp('ry', +this.value)" class="w-full accent-amber-500" />
       </div>
 
@@ -169,6 +452,7 @@
         <input id="inp-rz" type="range" min="-180" max="180" value="0" oninput="updateProp('rz', +this.value)" class="w-full accent-amber-500" />
       </div>
 
+      <!-- Opacity & Blend Mode -->
       <div>
         <div class="flex justify-between text-slate-400"><span>Opacity</span><span id="val-op">100%</span></div>
         <input id="inp-op" type="range" min="0.05" max="1" step="0.01" value="1" oninput="updateProp('opacity', +this.value)" class="w-full accent-amber-500" />
@@ -178,88 +462,318 @@
         <span class="text-slate-400 block mb-1">Blend Mode</span>
         <select id="inp-blend" onchange="updateProp('blend', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1">
           <option value="normal">Normal</option>
-          <option value="multiply">Multiply</option>
-          <option value="screen">Screen</option>
+          <option value="multiply">Multiply (Shadows / Engravings)</option>
+          <option value="screen">Screen (Light Beams / Glow)</option>
           <option value="overlay">Overlay</option>
           <option value="soft-light">Soft Light</option>
+          <option value="hard-light">Hard Light</option>
         </select>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <span class="text-slate-400">Warmth</span>
-          <input id="inp-warm" type="range" min="0" max="80" value="0" oninput="updateProp('warmth', +this.value)" class="w-full accent-amber-500" />
+      <!-- Color, Lighting & Depth Filters -->
+      <div class="space-y-1.5 pt-1">
+        <div class="flex justify-between text-slate-400">
+          <span>Lighting &amp; Color Match</span>
+          <button onclick="applyCandlePreset()" class="text-amber-400 underline">Warm Candlelight</button>
         </div>
-        <div>
-          <span class="text-slate-400">Brightness</span>
-          <input id="inp-bright" type="range" min="40" max="160" value="100" oninput="updateProp('brightness', +this.value)" class="w-full accent-amber-500" />
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <span class="text-slate-400">Warmth</span>
+            <input id="inp-warm" type="range" min="0" max="85" value="0" oninput="updateProp('warmth', +this.value)" class="w-full accent-amber-500" />
+          </div>
+          <div>
+            <span class="text-slate-400">Brightness</span>
+            <input id="inp-bright" type="range" min="40" max="160" value="100" oninput="updateProp('brightness', +this.value)" class="w-full accent-amber-500" />
+          </div>
+          <div>
+            <span class="text-slate-400">Contrast</span>
+            <input id="inp-contrast" type="range" min="50" max="160" value="100" oninput="updateProp('contrast', +this.value)" class="w-full accent-amber-500" />
+          </div>
+          <div>
+            <span class="text-slate-400">Saturation</span>
+            <input id="inp-sat" type="range" min="0" max="180" value="100" oninput="updateProp('saturation', +this.value)" class="w-full accent-amber-500" />
+          </div>
+          <div>
+            <span class="text-slate-400">Depth Blur</span>
+            <input id="inp-blur" type="range" min="0" max="8" step="0.2" value="0" oninput="updateProp('blur', +this.value)" class="w-full accent-amber-500" />
+          </div>
+          <div>
+            <span class="text-slate-400">Contact Shadow</span>
+            <input id="inp-shadow" type="range" min="0" max="65" value="20" oninput="updateProp('shadow', +this.value)" class="w-full accent-amber-500" />
+          </div>
         </div>
       </div>
 
-      <div>
-        <div class="flex justify-between text-slate-400"><span>Contact Shadow</span></div>
-        <input id="inp-shadow" type="range" min="0" max="60" value="20" oninput="updateProp('shadow', +this.value)" class="w-full accent-amber-500" />
-      </div>
-
+      <!-- 4-Corner Warp & Z-Order -->
       <div class="grid grid-cols-3 gap-1.5 pt-1">
         <button id="pin-btn" onclick="toggleCornerPin()" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-700">4-Corner Warp</button>
-        <button onclick="shiftLayer(1)" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Front</button>
-        <button onclick="shiftLayer(-1)" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Back</button>
+        <button onclick="shiftLayer(1)" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Bring Front</button>
+        <button onclick="shiftLayer(-1)" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded">Send Back</button>
       </div>
+      <button onclick="resetWarp()" id="reset-warp-btn" class="hidden w-full py-1 bg-slate-800 hover:bg-slate-700 text-pink-300 rounded text-center">
+        Reset 4-Corner Warp
+      </button>
     </div>
 
-    <div id="empty-hint" class="text-slate-500 text-center py-4">
-      Click any placed object to adjust 3D tilt, wall skew, corner warp, or lighting. Drag empty background to pan; scroll to zoom.
+    <!-- 5. Scene Layers List -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-slate-300 uppercase tracking-wider">5. Scene Layers</span>
+        <button onclick="clearAllItems()" class="text-red-400 hover:underline">Clear All</button>
+      </div>
+      <div id="layers-list" class="space-y-1 max-h-36 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-amber-400">Creator Account</h3>
+        <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-lg">×</button>
+      </div>
+      <input id="auth-email" type="email" placeholder="creator@example.com" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white" />
+      <input id="auth-password" type="password" placeholder="Password (min 6 chars)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white" />
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="doAuth('login')" class="py-2 bg-sky-600 hover:bg-sky-500 text-white rounded font-semibold text-xs">Sign In</button>
+        <button onclick="doAuth('signup')" class="py-2 bg-slate-800 hover:bg-slate-700 text-white rounded font-semibold text-xs border border-slate-700">Sign Up</button>
+      </div>
+      <div id="auth-msg" class="text-xs text-slate-400 min-h-[16px]"></div>
+    </div>
+  </div>
+
+  <!-- Shop & Hall Register Modal -->
+  <div id="shop-modal" class="modal-backdrop">
+    <div class="modal-card shop-card">
+      <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2">
+        <div>
+          <h3 class="text-base font-bold text-amber-400 flex items-center gap-2">
+            <span>✦ Memorial Emblems Shop &amp; Hall Register</span>
+            <span id="shop-hall-badge" class="font-mono text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-sky-300">draft-local</span>
+          </h3>
+          <p id="shop-subtitle" class="text-xs text-slate-400 mt-0.5">Powered by HandyPay (Stripe Caribbean). Purchased items place into your 3D Sanctuary Hall.</p>
+        </div>
+        <button onclick="closeShopModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs">✕ Close</button>
+      </div>
+
+      <div class="flex gap-1.5 px-4 py-2 bg-slate-900 border-b border-slate-800 text-xs">
+        <button class="shop-tab active px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="catalog" onclick="switchShopTab('catalog')">Emblem Catalog</button>
+        <button class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="register" onclick="switchShopTab('register')">
+          Pickup Basket &amp; Register <span id="tab-basket-badge" class="ml-1 bg-amber-500 text-slate-950 px-1.5 rounded-full text-[10px] font-bold">0</span>
+        </button>
+        <button class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="wishlist" onclick="switchShopTab('wishlist')">Stock Wishlist</button>
+        <button id="shop-tab-exchanges" class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="exchanges" onclick="switchShopTab('exchanges')">Exchanges &amp; Refunds</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
+        <!-- Catalog Tab -->
+        <div id="shop-pane-catalog" class="space-y-3">
+          <div class="flex flex-wrap gap-2 bg-slate-900 p-2.5 rounded border border-slate-800 items-center">
+            <select id="shop-cat-filter" onchange="renderCatalog()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200">
+              <option value="ALL">All Categories</option>
+              <option value="Essential">Essential</option>
+              <option value="Floral & Light">Floral &amp; Light</option>
+              <option value="Keepsake">Keepsake</option>
+              <option value="Pet Tribute">Pet Tribute</option>
+              <option value="Luxury Monument">Luxury Monument</option>
+            </select>
+            <input id="donor-name-inp" type="text" placeholder="Your Name / Tribute Label" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 flex-1 min-w-[150px]" />
+            <input id="donor-note-inp" type="text" placeholder="Short tribute message..." class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 flex-1 min-w-[180px]" />
+          </div>
+          <div id="catalog-grid" class="catalog-grid"></div>
+        </div>
+
+        <!-- Pickup Basket & Register Tab -->
+        <div id="shop-pane-register" class="hidden space-y-2">
+          <div class="bg-slate-900 p-2.5 rounded border border-slate-800 text-slate-400">
+            Visitor gifts are held in the Creator's Pickup Basket until you click <strong class="text-amber-300">Pick Up &amp; Place in Hall</strong> to drop them onto the 3D canvas.
+          </div>
+          <div id="register-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Wishlist Tab -->
+        <div id="shop-pane-wishlist" class="hidden space-y-3">
+          <div class="bg-slate-900 p-3 rounded border border-slate-800 flex flex-wrap gap-2">
+            <input id="wish-name-inp" type="text" placeholder="Request an emblem to stock..." class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 flex-1 min-w-[180px]" />
+            <input id="wish-who-inp" type="text" placeholder="Your name" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 w-36" />
+            <button onclick="submitWishlistItem()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-semibold">+ Suggest</button>
+          </div>
+          <div id="wishlist-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Exchanges & Refunds Tab -->
+        <div id="shop-pane-exchanges" class="hidden space-y-3">
+          <div id="exchange-list" class="space-y-2"></div>
+          <div class="bg-slate-900 p-3 rounded border border-slate-800 space-y-2">
+            <div class="font-semibold text-slate-200">Request System-Issue Refund</div>
+            <div class="flex gap-2">
+              <select id="refund-order-sel" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200"></select>
+              <input id="refund-reason-inp" type="text" placeholder="Describe system issue..." class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-slate-200 flex-1" />
+              <button onclick="submitRefundRequest()" class="px-3 py-1.5 bg-rose-700 hover:bg-rose-600 text-white rounded font-semibold">Refund</button>
+            </div>
+            <div id="refund-msg" class="text-emerald-400"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HandyPay Checkout Modal -->
+  <div id="handypay-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3 border-amber-500/60">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-amber-400">HandyPay Checkout</h3>
+        <span class="text-[11px] text-slate-400">Stripe Caribbean</span>
+      </div>
+      <div id="hp-summary" class="bg-slate-950 border border-slate-800 rounded p-3 text-xs space-y-1 text-slate-200"></div>
+      <div id="hp-status" class="text-xs text-slate-400">Ready to process payment.</div>
+      <div class="flex gap-2">
+        <button onclick="confirmHandyPayPayment()" class="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">Complete Payment</button>
+        <button onclick="closeHandyPayModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-xs">Cancel</button>
+      </div>
     </div>
   </div>
 
   <script>
     // =========================================================
-    // 1. SUPABASE CONFIGURATION (Replace with your project keys)
+    // 1. SUPABASE & CATALOG CONFIGURATION
     // =========================================================
-    const SUPABASE_URL = "https://mpcsmzywyyzmczarifgq.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDkyNjYsImV4cCI6MjExMjU4NTI2Nn0.hGSzz8s5OP-VwYR7ZVWIQYXak7ZN9OMO-FwhZBOSOqA";
+    const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
     const BUCKET_NAME = "collage-media";
 
     const sb = (SUPABASE_URL.startsWith("https://YOUR_"))
       ? null
       : window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const SHOP_CATALOG = [
+      {
+        id: "emb-candle",
+        sku: "EMB-CANDLE-01",
+        name: "Eternal Vigil Candle",
+        category: "Essential",
+        tier: "Native",
+        price_usd: 5.00,
+        w: 140, h: 170,
+        src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140"><defs><radialGradient id="g" cx="50%25" cy="30%25" r="50%25"><stop offset="0%25" stop-color="%23fde047" stop-opacity="0.95"/><stop offset="100%25" stop-color="%23f59e0b" stop-opacity="0"/></radialGradient></defs><circle cx="60" cy="36" r="34" fill="url(%23g)"/><path d="M60 14 C68 28 69 38 60 44 C51 38 52 28 60 14 Z" fill="%23fef08a"/><rect x="44" y="46" width="32" height="72" rx="6" fill="%23f8fafc"/><rect x="36" y="116" width="48" height="10" rx="4" fill="%23cbd5e1"/></svg>'
+      },
+      {
+        id: "emb-wreath",
+        sku: "EMB-LILY-02",
+        name: "White Lily Tribute Wreath",
+        category: "Floral & Light",
+        tier: "Native",
+        price_usd: 15.00,
+        w: 180, h: 180,
+        src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140"><circle cx="70" cy="70" r="46" fill="none" stroke="%2315803d" stroke-width="14"/><circle cx="70" cy="24" r="14" fill="%23ffffff"/><circle cx="116" cy="70" r="14" fill="%23ffffff"/><circle cx="70" cy="116" r="14" fill="%23ffffff"/><circle cx="24" cy="70" r="14" fill="%23ffffff"/><circle cx="70" cy="24" r="5" fill="%23facc15"/><circle cx="116" cy="70" r="5" fill="%23facc15"/><circle cx="70" cy="116" r="5" fill="%23facc15"/><circle cx="24" cy="70" r="5" fill="%23facc15"/></svg>'
+      },
+      {
+        id: "emb-dove",
+        sku: "EMB-DOVE-03",
+        name: "Celestial Peace Dove",
+        category: "Keepsake",
+        tier: "Licensed",
+        price_usd: 25.00,
+        w: 190, h: 160,
+        src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120"><path d="M25 65 Q55 20 85 50 Q105 35 120 45 Q100 65 82 70 Q65 95 30 85 Q48 72 25 65 Z" fill="%23f8fafc" stroke="%23bae6fd" stroke-width="3"/><circle cx="96" cy="50" r="2.5" fill="%230f172a"/><path d="M104 54 L122 64" stroke="%234ade80" stroke-width="3" stroke-linecap="round"/></svg>'
+      },
+      {
+        id: "emb-paw",
+        sku: "EMB-PAW-04",
+        name: "Rainbow Bridge Paw Emblem",
+        category: "Pet Tribute",
+        tier: "Native",
+        price_usd: 12.00,
+        w: 150, h: 150,
+        src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><ellipse cx="60" cy="74" rx="22" ry="18" fill="%23fbbf24"/><circle cx="36" cy="48" r="9" fill="%23fbbf24"/><circle cx="52" cy="36" r="9" fill="%23fbbf24"/><circle cx="68" cy="36" r="9" fill="%23fbbf24"/><circle cx="84" cy="48" r="9" fill="%23fbbf24"/></svg>'
+      },
+      {
+        id: "emb-urn",
+        sku: "EMB-URN-05",
+        name: "Gilded Heritage Urn",
+        category: "Luxury Monument",
+        tier: "Licensed",
+        price_usd: 65.00,
+        w: 165, h: 205,
+        src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><path d="M42 30 H78 L72 45 C86 58 84 92 70 105 H50 C36 92 34 58 48 45 Z" fill="%23d97706" stroke="%23fef08a" stroke-width="3"/><rect x="46" y="22" width="28" height="8" rx="3" fill="%23fbbf24"/><rect x="34" y="106" width="52" height="32" rx="4" fill="%23e2e8f0"/></svg>'
+      }
+    ];
+
     // =========================================================
     // 2. APPLICATION STATE
     // =========================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const sharedRoomId = urlParams.get("room");
+
     let state = {
+      id: sharedRoomId || null,
       title: "Memorial Sanctuary Hall",
       backdrop: "https://images.unsplash.com/photo-1548625149-fc4a29cf7092?auto=format&fit=crop&w=2400&q=85",
+      backdropMode: "auto",
       camera: { panX: 0, panY: 0, zoom: 0.65 },
       items: [],
       keyframes: []
     };
 
+    let currentUser = null;
+    let isVisitorMode = Boolean(sharedRoomId);
     let selectedId = null;
     let isPanning = false;
     let panStart = { x: 0, y: 0 };
     let draggingItem = null;
     let dragOffset = { x: 0, y: 0 };
+    let resizingState = null;
     let pinMode = false;
     let draggingPin = null;
     let tourTimer = null;
+    let synthCtx = null;
+    let synthActive = false;
+    let pendingCheckout = null;
+    let exchangeSourceOrder = null;
+    let worldRafId = null;
+    let itemRafId = null;
+
+    const videoEls = new Map();
+    const domItemEls = new Map();
 
     const viewport = document.getElementById("viewport");
     const world = document.getElementById("world");
     const backdropEl = document.getElementById("backdrop");
+    const backdropVideoEl = document.getElementById("backdrop-video");
+    const backdropYtEl = document.getElementById("backdrop-yt");
     const itemsLayer = document.getElementById("items-layer");
 
     function setStatus(msg) {
       document.getElementById("status-msg").textContent = msg;
     }
 
+    function getHallKey() {
+      return state.id || "draft-local";
+    }
+
+    function updateHallMetaUI() {
+      document.getElementById("hall-id-label").textContent = String(getHallKey()).slice(0, 16);
+      document.getElementById("shop-hall-badge").textContent = String(getHallKey()).slice(0, 16);
+      const orders = getHallOrders();
+      const inBasket = orders.filter(o => o.payment_status === "paid" && o.fulfillment_status === "in_basket").length;
+      document.getElementById("basket-badge").textContent = inBasket;
+      document.getElementById("tab-basket-badge").textContent = inBasket;
+      document.getElementById("basket-summary-text").innerHTML = inBasket > 0
+        ? `<span class="text-amber-300 font-semibold">${inBasket} gifted emblem(s)</span> in Pickup Basket.`
+        : "No pending visitor gifts in basket.";
+    }
+
     // =========================================================
-    // 3. CAMERA PAN, ZOOM & UNIFIED WORLD TRANSFORM
+    // 3. CAMERA PAN, ZOOM, WALK & SPATIAL AUDIO UPDATE
     // =========================================================
     function applyCamera() {
-      const { panX, panY, zoom } = state.camera;
-      world.style.transform = `translate3d(${panX}px, ${panY}px, 0px) scale(${zoom})`;
+      if (worldRafId) return;
+      worldRafId = requestAnimationFrame(() => {
+        worldRafId = null;
+        const { panX, panY, zoom } = state.camera;
+        world.style.transform = `translate3d(${panX}px, ${panY}px, 0px) scale(${zoom})`;
+        updateSpatialAudio();
+      });
     }
 
     function resetCamera() {
@@ -267,24 +781,96 @@
       applyCamera();
     }
 
+    function stepWalk(delta) {
+      state.camera.zoom = Math.min(3.5, Math.max(0.2, state.camera.zoom + delta));
+      applyCamera();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+      if (e.key === "Escape" && document.body.classList.contains("presenting")) togglePresentation(false);
+      if (e.key === "w" || e.key === "W") stepWalk(0.08);
+      if (e.key === "s" || e.key === "S") stepWalk(-0.08);
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !isVisitorMode) deleteSelected();
+    });
+
     viewport.addEventListener("mousedown", (e) => {
-      if (e.target === viewport || e.target === world || e.target === backdropEl) {
+      if (
+        e.target === viewport ||
+        e.target === world ||
+        e.target === backdropEl ||
+        e.target === backdropVideoEl ||
+        e.target === itemsLayer
+      ) {
         isPanning = true;
         panStart = { x: e.clientX - state.camera.panX, y: e.clientY - state.camera.panY };
         selectItem(null);
       }
     });
 
+    function applySingleItemTransform(item) {
+      const el = domItemEls.get(item.id);
+      if (!el) return;
+      const pScale = item.autoScale ? getPerspectiveScale(item.y) : 1;
+      const zDepth = Math.round(item.y) + (item.zManual * 120);
+      el.style.left = item.x + "px";
+      el.style.top = item.y + "px";
+      el.style.width = item.w + "px";
+      el.style.height = item.h + "px";
+      el.style.zIndex = Math.max(1, zDepth);
+
+      const hasWarp = item.pins.some(p => p.x !== 0 || p.y !== 0);
+      if (hasWarp) {
+        el.style.transformOrigin = "0 0";
+        el.style.transform = `${computeHomography(item.w, item.h, item.pins)} scale(${pScale})`;
+      } else {
+        el.style.transformOrigin = "center center";
+        el.style.transform = `scale(${pScale}) rotateX(${item.rx}deg) rotateY(${item.ry}deg) rotateZ(${item.rz}deg)`;
+      }
+    }
+
     window.addEventListener("mousemove", (e) => {
       if (isPanning) {
         state.camera.panX = e.clientX - panStart.x;
         state.camera.panY = e.clientY - panStart.y;
         applyCamera();
+      } else if (resizingState) {
+        const { item, handle, startX, startY, origX, origY, origW, origH } = resizingState;
+        const z = state.camera.zoom;
+        const pScale = item.autoScale ? getPerspectiveScale(item.y) : 1;
+        const dx = (e.clientX - startX) / (z * pScale);
+        const dy = (e.clientY - startY) / (z * pScale);
+
+        if (handle.includes("e")) item.w = Math.max(30, Math.round(origW + dx));
+        if (handle.includes("s")) item.h = Math.max(30, Math.round(origH + dy));
+        if (handle.includes("w")) {
+          const newW = Math.max(30, Math.round(origW - dx));
+          item.x = origX + (origW - newW);
+          item.w = newW;
+        }
+        if (handle.includes("n")) {
+          const newH = Math.max(30, Math.round(origH - dy));
+          item.y = origY + (origH - newH);
+          item.h = newH;
+        }
+        syncInspectorFields(item);
+        if (!itemRafId) {
+          itemRafId = requestAnimationFrame(() => {
+            itemRafId = null;
+            applySingleItemTransform(item);
+          });
+        }
       } else if (draggingItem && !draggingItem.locked) {
         const z = state.camera.zoom;
-        draggingItem.x = (e.clientX - dragOffset.x) / z;
-        draggingItem.y = (e.clientY - dragOffset.y) / z;
-        renderItems();
+        draggingItem.x = Math.round((e.clientX - dragOffset.x) / z);
+        draggingItem.y = Math.round((e.clientY - dragOffset.y) / z);
+        if (!itemRafId) {
+          itemRafId = requestAnimationFrame(() => {
+            itemRafId = null;
+            applySingleItemTransform(draggingItem);
+            updateSpatialAudio();
+          });
+        }
       } else if (draggingPin) {
         const { item, idx, startX, startY, origPin } = draggingPin;
         const z = state.camera.zoom;
@@ -292,14 +878,21 @@
           x: origPin.x + (e.clientX - startX) / z,
           y: origPin.y + (e.clientY - startY) / z
         };
-        renderItems();
+        applySingleItemTransform(item);
       }
     });
 
     window.addEventListener("mouseup", () => {
+      const finishedDrag = Boolean(draggingItem || resizingState || draggingPin);
       isPanning = false;
       draggingItem = null;
+      resizingState = null;
       draggingPin = null;
+      document.body.classList.remove("is-dragging");
+      if (finishedDrag) {
+        renderItems();
+        renderLayersList();
+      }
     });
 
     viewport.addEventListener("wheel", (e) => {
@@ -353,8 +946,55 @@
     }
 
     // =========================================================
-    // 5. MEDIA UPLOADS (CLOUD STORAGE + LOCAL FALLBACK)
+    // 5. BACKDROP (IMAGE, VIDEO, YOUTUBE) & MEDIA UPLOADS
     // =========================================================
+    function extractYouTubeId(url) {
+      if (!url) return null;
+      const m = String(url).trim().match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function isVideoUrl(url) {
+      return /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(String(url || "")) || String(url || "").startsWith("blob:") || String(url || "").startsWith("data:video/");
+    }
+
+    function applyBackdropVisuals() {
+      const src = state.backdrop || "";
+      const ytId = extractYouTubeId(src);
+      let mode = state.backdropMode || "auto";
+      if (mode === "auto") {
+        if (ytId) mode = "youtube";
+        else if (isVideoUrl(src)) mode = "video";
+        else mode = "image";
+      }
+
+      backdropEl.style.display = "none";
+      backdropVideoEl.style.display = "none";
+      backdropYtEl.style.display = "none";
+
+      if (mode === "youtube" && ytId) {
+        backdropYtEl.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0&playsinline=1`;
+        backdropYtEl.style.display = "block";
+      } else if (mode === "video") {
+        backdropVideoEl.src = src;
+        backdropVideoEl.style.display = "block";
+        backdropVideoEl.play().catch(() => {});
+      } else {
+        backdropEl.src = src;
+        backdropEl.style.display = "block";
+      }
+    }
+
+    function applyBackdropUrl() {
+      const url = document.getElementById("bg-url-inp").value.trim();
+      const mode = document.getElementById("bg-mode").value;
+      if (!url) return setStatus("Enter an image, video, or YouTube URL");
+      state.backdrop = url;
+      state.backdropMode = mode;
+      applyBackdropVisuals();
+      setStatus("Backdrop updated");
+    }
+
     async function uploadFileToCloudOrLocal(file) {
       if (sb) {
         setStatus("Uploading to Supabase...");
@@ -378,7 +1018,9 @@
       if (!file) return;
       const url = await uploadFileToCloudOrLocal(file);
       state.backdrop = url;
-      backdropEl.src = url;
+      state.backdropMode = file.type.startsWith("video/") ? "video" : "image";
+      document.getElementById("bg-url-inp").value = url;
+      applyBackdropVisuals();
     }
 
     async function uploadMedia(e) {
@@ -386,7 +1028,14 @@
       if (!file) return;
       const url = await uploadFileToCloudOrLocal(file);
       const isVideo = file.type.startsWith("video/");
-      addItem({ type: isVideo ? "video" : "image", src: url, w: 320, h: 240 });
+      addItem({
+        name: file.name.slice(0, 22),
+        type: isVideo ? "video" : "image",
+        src: url,
+        w: 320,
+        h: 240,
+        spatialAudio: isVideo
+      });
     }
 
     function addYouTube() {
@@ -394,6 +1043,7 @@
       const match = raw.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
       if (!match) return setStatus("Invalid YouTube URL");
       addItem({
+        name: "YouTube Video",
         type: "youtube",
         src: `https://www.youtube.com/embed/${match[1]}?rel=0`,
         w: 420, h: 240, autoScale: false
@@ -401,9 +1051,41 @@
       document.getElementById("yt-url").value = "";
     }
 
+    function addTextLayer() {
+      addItem({
+        name: "Tribute Text",
+        type: "text",
+        textContent: "In Loving Memory",
+        fontFamily: "'Georgia', serif",
+        fontSize: 46,
+        textColor: "#ffffff",
+        textAlign: "center",
+        textAnim: "fade-in",
+        w: 520,
+        h: 95,
+        x: 940,
+        y: 520,
+        autoScale: false,
+        shadow: 12
+      });
+    }
+
+    function addHotspot() {
+      addItem({
+        name: "Info Hotspot",
+        type: "hotspot",
+        w: 44, h: 44,
+        autoScale: false,
+        shadow: 0,
+        hsTitle: "Sanctuary Tribute",
+        hsBody: "Click in the sidebar to customize this memorial note or architectural detail."
+      });
+    }
+
     function addItem(overrides) {
       const item = {
         id: "item_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name: "Layer",
         type: "image",
         src: "",
         x: 1040,
@@ -417,49 +1099,68 @@
         blend: "normal",
         warmth: 0,
         brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        blur: 0,
         shadow: 20,
+        reflection: false,
+        spatialAudio: false,
         autoScale: true,
         locked: false,
+        hidden: false,
         zManual: 0,
+        textContent: "",
+        fontFamily: "'Georgia', serif",
+        fontSize: 42,
+        textColor: "#ffffff",
+        textAlign: "center",
+        textAnim: "none",
         pins: [{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}],
         ...overrides
       };
       state.items.push(item);
       selectItem(item.id);
       renderItems();
+      renderLayersList();
     }
 
     // =========================================================
-    // 6. RENDER ITEMS IN 3D PERSPECTIVE SPACE
+    // 6. RENDER ITEMS, TEXT, RESIZE HANDLES & CORNER WARP
     // =========================================================
     function renderItems() {
       itemsLayer.innerHTML = "";
+      videoEls.clear();
+      domItemEls.clear();
+
       state.items.forEach((item) => {
         const el = document.createElement("div");
-        el.className = "scene-item" + (item.id === selectedId ? " selected" : "") + (item.locked ? " locked" : "");
-        const pScale = item.autoScale ? getPerspectiveScale(item.y) : 1;
-        const zDepth = Math.round(item.y) + (item.zManual * 100);
+        el.className = "scene-item"
+          + (item.type === "text" ? " text-item" : "")
+          + (!isVisitorMode && item.id === selectedId ? " selected" : "")
+          + (item.locked ? " locked" : "")
+          + (item.hidden ? " hidden-layer" : "")
+          + (item.reflection ? " has-reflection" : "");
 
-        el.style.left = item.x + "px";
-        el.style.top = item.y + "px";
-        el.style.width = item.w + "px";
-        el.style.height = item.h + "px";
-        el.style.zIndex = Math.max(1, zDepth);
+        const pScale = item.autoScale ? getPerspectiveScale(item.y) : 1;
         el.style.opacity = item.opacity;
         el.style.mixBlendMode = item.blend;
+        domItemEls.set(item.id, el);
+        applySingleItemTransform(item);
 
-        const hasWarp = item.pins.some(p => p.x !== 0 || p.y !== 0);
-        if (hasWarp) {
-          el.style.transformOrigin = "0 0";
-          el.style.transform = `${computeHomography(item.w, item.h, item.pins)} scale(${pScale})`;
-        } else {
-          el.style.transformOrigin = "center center";
-          el.style.transform = `scale(${pScale}) rotateX(${item.rx}deg) rotateY(${item.ry}deg) rotateZ(${item.rz}deg)`;
-        }
+        const filterStr = `brightness(${item.brightness}%) contrast(${item.contrast}%) saturate(${item.saturation}%) sepia(${item.warmth}%) blur(${item.blur}px) drop-shadow(0px ${Math.round(item.shadow * pScale)}px ${Math.round(item.shadow * 1.2 * pScale)}px rgba(0,0,0,0.65))`;
 
-        const filterStr = `brightness(${item.brightness}%) sepia(${item.warmth}%) drop-shadow(0px ${Math.round(item.shadow * pScale)}px ${Math.round(item.shadow * 1.2 * pScale)}px rgba(0,0,0,0.65))`;
-
-        if (item.type === "image") {
+        if (item.type === "text") {
+          const box = document.createElement("div");
+          box.className = "text-box-inner" + (item.textAnim && item.textAnim !== "none" ? ` anim-${item.textAnim}` : "");
+          box.textContent = item.textContent || "Tribute Text";
+          box.style.fontFamily = item.fontFamily || "'Georgia', serif";
+          box.style.fontSize = (item.fontSize || 42) + "px";
+          box.style.color = item.textColor || "#ffffff";
+          box.style.textAlign = item.textAlign || "center";
+          box.style.justifyContent = item.textAlign === "left" ? "flex-start" : (item.textAlign === "right" ? "flex-end" : "center");
+          box.style.filter = filterStr;
+          el.appendChild(box);
+        } else if (item.type === "image") {
           const img = document.createElement("img");
           img.src = item.src;
           img.style.cssText = `width:100%;height:100%;object-fit:contain;pointer-events:none;filter:${filterStr};`;
@@ -467,9 +1168,13 @@
         } else if (item.type === "video") {
           const vid = document.createElement("video");
           vid.src = item.src;
-          vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true;
-          vid.style.cssText = `width:100%;height:100%;object-fit:cover;pointer-events:none;filter:${filterStr};`;
+          vid.autoplay = true;
+          vid.loop = true;
+          vid.muted = !item.spatialAudio;
+          vid.playsInline = true;
+          vid.style.cssText = `width:100%;height:100%;object-fit:fill;pointer-events:none;filter:${filterStr};`;
           el.appendChild(vid);
+          videoEls.set(item.id, vid);
         } else if (item.type === "youtube") {
           el.style.padding = "10px";
           el.style.background = "rgba(15,23,42,0.85)";
@@ -479,70 +1184,145 @@
           iframe.allowFullscreen = true;
           iframe.style.cssText = `width:100%;height:100%;border:0;filter:${filterStr};`;
           el.appendChild(iframe);
+        } else if (item.type === "hotspot") {
+          const pin = document.createElement("div");
+          pin.className = "hotspot-pin";
+          pin.innerHTML = `<span class="text-slate-950 font-bold text-sm">i</span>`;
+          pin.onclick = (ev) => {
+            ev.stopPropagation();
+            if (document.body.classList.contains("presenting") || isVisitorMode || !item.locked) {
+              openHotspotModal(item);
+            }
+          };
+          el.appendChild(pin);
         }
 
-        const del = document.createElement("div");
-        del.className = "delete-x";
-        del.textContent = "×";
-        del.onmousedown = (ev) => { ev.stopPropagation(); deleteItem(item.id); };
-        el.appendChild(del);
+        if (!isVisitorMode) {
+          const del = document.createElement("div");
+          del.className = "delete-x";
+          del.textContent = "×";
+          del.onmousedown = (ev) => { ev.stopPropagation(); deleteItem(item.id); };
+          el.appendChild(del);
 
-        if (pinMode && item.id === selectedId) {
-          const coords = [
-            { x: item.pins[0].x, y: item.pins[0].y },
-            { x: item.w + item.pins[1].x, y: item.pins[1].y },
-            { x: item.w + item.pins[2].x, y: item.h + item.pins[2].y },
-            { x: item.pins[3].x, y: item.h + item.pins[3].y }
-          ];
-          coords.forEach((pt, idx) => {
-            const hdl = document.createElement("div");
-            hdl.className = "pin-handle";
-            hdl.style.left = pt.x + "px";
-            hdl.style.top = pt.y + "px";
-            hdl.onmousedown = (ev) => {
-              ev.stopPropagation();
-              draggingPin = { item, idx, startX: ev.clientX, startY: ev.clientY, origPin: { ...item.pins[idx] } };
-            };
-            el.appendChild(hdl);
-          });
-        }
-
-        el.onmousedown = (ev) => {
-          ev.stopPropagation();
-          selectItem(item.id);
-          if (!item.locked) {
-            draggingItem = item;
-            dragOffset = {
-              x: ev.clientX - item.x * state.camera.zoom,
-              y: ev.clientY - item.y * state.camera.zoom
-            };
+          if (item.id === selectedId && !item.locked && !pinMode && item.type !== "hotspot") {
+            ["nw", "se", "sw", "e", "s"].forEach((dir) => {
+              const rh = document.createElement("div");
+              rh.className = `resize-handle ${dir}`;
+              rh.onmousedown = (ev) => {
+                ev.stopPropagation();
+                document.body.classList.add("is-dragging");
+                resizingState = {
+                  item, handle: dir,
+                  startX: ev.clientX, startY: ev.clientY,
+                  origX: item.x, origY: item.y,
+                  origW: item.w, origH: item.h
+                };
+              };
+              el.appendChild(rh);
+            });
           }
-        };
+
+          if (pinMode && item.id === selectedId && !item.locked) {
+            const coords = [
+              { x: item.pins[0].x, y: item.pins[0].y },
+              { x: item.w + item.pins[1].x, y: item.pins[1].y },
+              { x: item.w + item.pins[2].x, y: item.h + item.pins[2].y },
+              { x: item.pins[3].x, y: item.h + item.pins[3].y }
+            ];
+            coords.forEach((pt, idx) => {
+              const hdl = document.createElement("div");
+              hdl.className = "pin-handle";
+              hdl.style.left = pt.x + "px";
+              hdl.style.top = pt.y + "px";
+              hdl.onmousedown = (ev) => {
+                ev.stopPropagation();
+                document.body.classList.add("is-dragging");
+                draggingPin = { item, idx, startX: ev.clientX, startY: ev.clientY, origPin: { ...item.pins[idx] } };
+              };
+              el.appendChild(hdl);
+            });
+          }
+
+          el.onmousedown = (ev) => {
+            ev.stopPropagation();
+            selectItem(item.id);
+            if (!item.locked) {
+              document.body.classList.add("is-dragging");
+              draggingItem = item;
+              dragOffset = {
+                x: ev.clientX - item.x * state.camera.zoom,
+                y: ev.clientY - item.y * state.camera.zoom
+              };
+            }
+          };
+        }
 
         itemsLayer.appendChild(el);
+      });
+
+      updateSpatialAudio();
+    }
+
+    function updateSpatialAudio() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      state.items.forEach((item) => {
+        if (item.type !== "video" || !item.spatialAudio) return;
+        const vid = videoEls.get(item.id);
+        if (!vid) return;
+        const screenX = (item.x - 1200) * state.camera.zoom + vw / 2 + state.camera.panX;
+        const screenY = (item.y - 675) * state.camera.zoom + vh / 2 + state.camera.panY;
+        const dist = Math.hypot(screenX - vw / 2, screenY - vh / 2);
+        const proximity = Math.max(0, 1 - dist / (vw * 0.85));
+        const zoomFactor = Math.min(1, state.camera.zoom / 1.1);
+        vid.volume = Math.max(0, Math.min(1, proximity * zoomFactor));
       });
     }
 
     // =========================================================
-    // 7. INSPECTOR & LAYER CONTROLS
+    // 7. INSPECTOR, LAYERS LIST & PRESETS
     // =========================================================
+    function syncInspectorFields(item) {
+      document.getElementById("inp-w").value = Math.round(item.w);
+      document.getElementById("inp-h").value = Math.round(item.h);
+    }
+
     function selectItem(id) {
+      const prevId = selectedId;
       selectedId = id;
       const item = state.items.find(i => i.id === id);
       const insp = document.getElementById("inspector");
-      const hint = document.getElementById("empty-hint");
-      if (!item) {
+
+      if (!item || isVisitorMode) {
         insp.classList.add("hidden");
-        hint.classList.remove("hidden");
         pinMode = false;
-        renderItems();
+        if (prevId) renderItems();
+        renderLayersList();
         return;
       }
+
       insp.classList.remove("hidden");
-      hint.classList.add("hidden");
+      document.getElementById("text-editor").classList.toggle("hidden", item.type !== "text");
+      document.getElementById("hotspot-editor").classList.toggle("hidden", item.type !== "hotspot");
+      document.getElementById("spatial-row").classList.toggle("hidden", item.type !== "video");
+
+      if (item.type === "text") {
+        document.getElementById("txt-content-inp").value = item.textContent || "";
+        document.getElementById("txt-font-sel").value = item.fontFamily || "'Georgia', serif";
+        document.getElementById("txt-size-inp").value = item.fontSize || 42;
+        document.getElementById("txt-color-inp").value = item.textColor || "#ffffff";
+        document.getElementById("txt-align-sel").value = item.textAlign || "center";
+        document.getElementById("txt-anim-sel").value = item.textAnim || "none";
+      }
+      if (item.type === "hotspot") {
+        document.getElementById("hs-title-inp").value = item.hsTitle || "";
+        document.getElementById("hs-body-inp").value = item.hsBody || "";
+      }
+
       document.getElementById("auto-scale-chk").checked = item.autoScale;
-      document.getElementById("inp-w").value = item.w;
-      document.getElementById("inp-h").value = item.h;
+      document.getElementById("reflect-chk").checked = item.reflection;
+      document.getElementById("spatial-chk").checked = item.spatialAudio;
+      syncInspectorFields(item);
       document.getElementById("inp-rx").value = item.rx;
       document.getElementById("val-rx").textContent = item.rx + "°";
       document.getElementById("inp-ry").value = item.ry;
@@ -554,15 +1334,45 @@
       document.getElementById("inp-blend").value = item.blend;
       document.getElementById("inp-warm").value = item.warmth;
       document.getElementById("inp-bright").value = item.brightness;
+      document.getElementById("inp-contrast").value = item.contrast;
+      document.getElementById("inp-sat").value = item.saturation;
+      document.getElementById("inp-blur").value = item.blur;
       document.getElementById("inp-shadow").value = item.shadow;
       document.getElementById("lock-btn").textContent = item.locked ? "Unlock" : "Lock";
+      document.getElementById("vis-btn").textContent = item.hidden ? "Show" : "Hide";
+      const hasWarp = item.pins.some(p => p.x !== 0 || p.y !== 0);
+      document.getElementById("reset-warp-btn").classList.toggle("hidden", !hasWarp);
+
       renderItems();
+      renderLayersList();
     }
 
     function updateProp(key, val) {
       const item = state.items.find(i => i.id === selectedId);
       if (!item) return;
       item[key] = val;
+      if (key === "textContent") {
+        const inner = domItemEls.get(item.id)?.querySelector(".text-box-inner");
+        if (inner) inner.textContent = val || "Tribute Text";
+        return;
+      }
+      selectItem(selectedId);
+    }
+
+    function updateSize(dim, val) {
+      const item = state.items.find(i => i.id === selectedId);
+      if (!item || val < 20) return;
+      item[dim] = val;
+      applySingleItemTransform(item);
+    }
+
+    function applyCandlePreset() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (!item) return;
+      item.warmth = 38;
+      item.brightness = 106;
+      item.contrast = 108;
+      item.saturation = 112;
       selectItem(selectedId);
     }
 
@@ -571,29 +1381,75 @@
       if (item) { item.locked = !item.locked; selectItem(selectedId); }
     }
 
+    function toggleVisibility() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (item) { item.hidden = !item.hidden; selectItem(selectedId); }
+    }
+
     function toggleCornerPin() {
       pinMode = !pinMode;
-      document.getElementById("pin-btn").classList.toggle("bg-amber-600", pinMode);
+      document.getElementById("pin-btn").classList.toggle("bg-pink-600", pinMode);
       renderItems();
+    }
+
+    function resetWarp() {
+      const item = state.items.find(i => i.id === selectedId);
+      if (item) {
+        item.pins = [{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}];
+        pinMode = false;
+        selectItem(selectedId);
+      }
     }
 
     function shiftLayer(dir) {
       const item = state.items.find(i => i.id === selectedId);
-      if (item) { item.zManual += dir; renderItems(); }
+      if (item) { item.zManual += dir; applySingleItemTransform(item); }
     }
 
     function deleteItem(id) {
       state.items = state.items.filter(i => i.id !== id);
       if (selectedId === id) selectItem(null);
-      else renderItems();
+      else { renderItems(); renderLayersList(); }
     }
 
     function deleteSelected() {
       if (selectedId) deleteItem(selectedId);
     }
 
+    function clearAllItems() {
+      state.items = [];
+      selectItem(null);
+    }
+
+    function renderLayersList() {
+      const list = document.getElementById("layers-list");
+      list.innerHTML = "";
+      state.items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between px-2 py-1 rounded cursor-pointer "
+          + (item.id === selectedId ? "bg-amber-600/30 border border-amber-500/50" : "bg-slate-900 hover:bg-slate-800");
+        row.onclick = () => selectItem(item.id);
+        const displayLabel = item.type === "text" ? `"${(item.textContent || item.name).slice(0, 18)}"` : item.name;
+        row.innerHTML = `
+          <span class="truncate max-w-[170px]">${item.locked ? "🔒 " : ""}${displayLabel}</span>
+          <button onclick="event.stopPropagation();deleteItem('${item.id}')" class="text-slate-400 hover:text-red-400 px-1">×</button>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function openHotspotModal(item) {
+      document.getElementById("hm-title").textContent = item.hsTitle || "Sanctuary Note";
+      document.getElementById("hm-body").textContent = item.hsBody || "";
+      document.getElementById("hotspot-modal").classList.remove("hidden");
+    }
+
+    function closeHotspotModal() {
+      document.getElementById("hotspot-modal").classList.add("hidden");
+    }
+
     // =========================================================
-    // 8. AMBIENT AUDIO & GUIDED CAMERA TOUR
+    // 8. AMBIENT AUDIO, SYNTH ORGAN PAD & GUIDED TOUR
     // =========================================================
     function uploadAudio(e) {
       const file = e.target.files[0];
@@ -602,20 +1458,45 @@
       audio.src = URL.createObjectURL(file);
       audio.play().then(() => {
         document.getElementById("audio-toggle-btn").textContent = "Pause";
-        setStatus("Playing audio");
+        setStatus("Playing: " + file.name);
       }).catch(() => setStatus("Click Play to start audio"));
     }
 
     function toggleAudio() {
       const audio = document.getElementById("bg-audio");
       const btn = document.getElementById("audio-toggle-btn");
-      if (!audio.src) return setStatus("Upload an MP3/WAV file first");
+      if (!audio.src) return setStatus("Upload MP3/WAV or toggle Organ Pad");
       if (audio.paused) { audio.play(); btn.textContent = "Pause"; }
       else { audio.pause(); btn.textContent = "Play"; }
     }
 
     function updateAudioVol(v) {
       document.getElementById("bg-audio").volume = +v;
+    }
+
+    function toggleSynthPad() {
+      const btn = document.getElementById("synth-btn");
+      if (synthActive && synthCtx) {
+        synthCtx.close();
+        synthCtx = null;
+        synthActive = false;
+        btn.classList.remove("bg-amber-600", "text-white");
+        return;
+      }
+      synthCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const gain = synthCtx.createGain();
+      gain.gain.value = 0.06;
+      gain.connect(synthCtx.destination);
+      [130.81, 196.00, 246.94, 293.66].forEach((freq) => {
+        const osc = synthCtx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        osc.start();
+      });
+      synthActive = true;
+      btn.classList.add("bg-amber-600", "text-white");
+      setStatus("Warm sanctuary pad active");
     }
 
     function addKeyframe() {
@@ -654,7 +1535,7 @@
         idx = (idx + 1) % state.keyframes.length;
       };
       step();
-      tourTimer = setInterval(step, 3200);
+      tourTimer = setInterval(step, 3300);
     }
 
     function togglePresentation(on) {
@@ -666,40 +1547,124 @@
       }
     }
 
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && document.body.classList.contains("presenting")) togglePresentation(false);
-    });
+    // =========================================================
+    // 9. CREATOR AUTH, SUPABASE PUBLISH, JSON & VISITOR MODE
+    // =========================================================
+    function openAuthModal() {
+      if (!sb) return setStatus("Configure Supabase URL & Key first for cloud login");
+      document.getElementById("auth-msg").textContent = "";
+      document.getElementById("auth-modal").classList.add("open");
+    }
 
-    // =========================================================
-    // 9. CLOUD SAVE / SHARE & JSON EXPORT / IMPORT
-    // =========================================================
+    function closeAuthModal() {
+      document.getElementById("auth-modal").classList.remove("open");
+    }
+
+    async function doAuth(mode) {
+      if (!sb) return;
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const msgEl = document.getElementById("auth-msg");
+      if (!email || password.length < 6) {
+        msgEl.textContent = "Enter a valid email and 6+ char password.";
+        return;
+      }
+      try {
+        if (mode === "login") {
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          currentUser = data.user;
+          updateAuthUI();
+          closeAuthModal();
+          setStatus("Signed in as " + currentUser.email);
+        } else {
+          const { error } = await sb.auth.signUp({ email, password });
+          if (error) throw error;
+          msgEl.textContent = "Sign up succeeded! Check email or sign in.";
+        }
+      } catch (err) {
+        msgEl.textContent = err.message;
+      }
+    }
+
+    async function logoutCreator() {
+      if (sb) await sb.auth.signOut().catch(() => {});
+      currentUser = null;
+      updateAuthUI();
+      setStatus("Signed out");
+    }
+
+    function updateAuthUI() {
+      const badge = document.getElementById("user-badge");
+      const loginBtn = document.getElementById("btn-open-auth");
+      const logoutBtn = document.getElementById("btn-logout");
+      if (currentUser) {
+        badge.textContent = currentUser.email;
+        loginBtn.classList.add("hidden");
+        logoutBtn.classList.remove("hidden");
+      } else {
+        badge.textContent = "Guest";
+        loginBtn.classList.remove("hidden");
+        logoutBtn.classList.add("hidden");
+      }
+    }
+
+    function exitVisitorMode() {
+      window.location.href = window.location.href.split("?")[0];
+    }
+
     async function saveToCloud() {
-      if (!sb) return setStatus("Add Supabase URL & Anon Key in code first");
-      setStatus("Publishing room...");
       state.title = document.getElementById("room-title").value;
+      if (!sb) {
+        const localId = state.id || "local-" + Date.now();
+        state.id = localId;
+        localStorage.setItem("sanctuary_room_" + localId, JSON.stringify(state));
+        const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(localId)}`;
+        window.history.replaceState({}, "", `?room=${encodeURIComponent(localId)}`);
+        await navigator.clipboard.writeText(shareUrl).catch(() => {});
+        updateHallMetaUI();
+        setStatus("Saved locally & copied share link");
+        return;
+      }
+      setStatus("Publishing room...");
       const { data, error } = await sb.from("rooms").insert({ title: state.title, scene_data: state }).select().single();
-      if (error) return setStatus("Error saving: " + error.message);
+      if (error) return setStatus("Error: " + error.message);
+      state.id = data.id;
       const shareUrl = `${window.location.origin}${window.location.pathname}?room=${data.id}`;
       window.history.replaceState({}, "", `?room=${data.id}`);
       await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      updateHallMetaUI();
       setStatus("Published! Share link copied to clipboard");
     }
 
     async function loadFromUrlParam() {
-      const params = new URLSearchParams(window.location.search);
-      const roomId = params.get("room");
-      if (!roomId || !sb) return;
-      setStatus("Loading shared sanctuary...");
-      const { data, error } = await sb.from("rooms").select("*").eq("id", roomId).single();
-      if (!error && data) {
-        state = data.scene_data;
-        document.getElementById("room-title").value = state.title || "Shared Sanctuary";
-        backdropEl.src = state.backdrop;
-        applyCamera();
-        renderItems();
-        renderKeyframes();
-        setStatus("Loaded shared sanctuary");
+      if (!sharedRoomId) return;
+      const localSaved = localStorage.getItem("sanctuary_room_" + sharedRoomId);
+      if (localSaved) {
+        state = { ...state, ...JSON.parse(localSaved), id: sharedRoomId };
+        applyLoadedState("Loaded shared sanctuary");
+        return;
       }
+      if (!sb) return;
+      setStatus("Loading shared sanctuary...");
+      const { data, error } = await sb.from("rooms").select("*").eq("id", sharedRoomId).single();
+      if (!error && data) {
+        state = { ...state, ...(data.scene_data || {}), id: data.id, title: data.title || state.title };
+        applyLoadedState("Loaded shared sanctuary");
+      }
+    }
+
+    function applyLoadedState(statusText) {
+      document.getElementById("room-title").value = state.title || "Shared Sanctuary";
+      document.getElementById("bg-url-inp").value = state.backdrop || "";
+      document.getElementById("bg-mode").value = state.backdropMode || "auto";
+      applyBackdropVisuals();
+      applyCamera();
+      renderItems();
+      renderKeyframes();
+      renderLayersList();
+      updateHallMetaUI();
+      setStatus(statusText);
     }
 
     function exportJSON() {
@@ -716,19 +1681,342 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
-        state = JSON.parse(ev.target.result);
-        document.getElementById("room-title").value = state.title || "Loaded Sanctuary";
-        backdropEl.src = state.backdrop;
-        applyCamera();
-        renderItems();
-        renderKeyframes();
-        setStatus("Project loaded");
+        state = { ...state, ...JSON.parse(ev.target.result) };
+        applyLoadedState("Project loaded");
       };
       reader.readAsText(file);
     }
 
-    applyCamera();
-    loadFromUrlParam();
+    // =========================================================
+    // 10. SHOP, GIFTING, PICKUP BASKET, WISHLIST & HANDYPAY
+    // =========================================================
+    function getAllOrders() {
+      return JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+    }
+
+    function saveAllOrders(orders) {
+      localStorage.setItem("sanctuary_shop_orders", JSON.stringify(orders));
+    }
+
+    function getHallOrders() {
+      const key = getHallKey();
+      return getAllOrders().filter(o => o.hall_key === key);
+    }
+
+    function openShopModal(tab = "catalog") {
+      document.getElementById("shop-subtitle").textContent = isVisitorMode
+        ? "Gift a memorial emblem to this Hall via HandyPay. Gifts go to the Creator's Pickup Basket."
+        : "Buy emblems for your 3D Sanctuary Hall or pick up gifts sent by visitors.";
+      document.getElementById("shop-tab-exchanges").style.display = isVisitorMode ? "none" : "inline-block";
+      updateHallMetaUI();
+      renderCatalog();
+      renderRegisterBasket();
+      renderWishlist();
+      renderExchanges();
+      switchShopTab(tab);
+      document.getElementById("shop-modal").classList.add("open");
+    }
+
+    function closeShopModal() {
+      exchangeSourceOrder = null;
+      document.getElementById("shop-modal").classList.remove("open");
+    }
+
+    function switchShopTab(tab) {
+      document.querySelectorAll(".shop-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      ["catalog", "register", "wishlist", "exchanges"].forEach(p => {
+        document.getElementById("shop-pane-" + p).classList.toggle("hidden", p !== tab);
+      });
+    }
+
+    function renderCatalog() {
+      const filter = document.getElementById("shop-cat-filter").value;
+      const grid = document.getElementById("catalog-grid");
+      grid.innerHTML = "";
+      SHOP_CATALOG.filter(c => filter === "ALL" || c.category === filter).forEach(item => {
+        const card = document.createElement("div");
+        card.className = "catalog-card";
+        card.innerHTML = `
+          <div>
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1.5">
+              <span>${item.category}</span>
+              <span class="text-amber-300 font-semibold">${item.tier}</span>
+            </div>
+            <div class="h-24 bg-slate-950 rounded flex items-center justify-center p-2 mb-2">
+              <img src="${item.src}" alt="${item.name}" class="max-h-20 max-w-28 object-contain" />
+            </div>
+            <div class="font-bold text-slate-100 text-xs">${item.name}</div>
+          </div>
+          <button class="w-full py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
+            ${isVisitorMode ? `Gift $${item.price_usd.toFixed(2)}` : `Buy & Place $${item.price_usd.toFixed(2)}`}
+          </button>
+        `;
+        card.querySelector("button").onclick = () => startHandyPayCheckout(item, null);
+        grid.appendChild(card);
+      });
+    }
+
+    function startHandyPayCheckout(item, exchangeFrom) {
+      const donorName = document.getElementById("donor-name-inp").value.trim() || (isVisitorMode ? "Loving Visitor" : "Hall Creator");
+      const note = document.getElementById("donor-note-inp").value.trim();
+      const oldPaid = exchangeFrom ? Number(exchangeFrom.amount_paid || 0) : 0;
+      const amountDue = exchangeFrom ? Math.max(0, Number((item.price_usd - oldPaid).toFixed(2))) : Number(item.price_usd);
+
+      pendingCheckout = { item, donorName, note, amountDue, exchangeFrom };
+      document.getElementById("hp-summary").innerHTML = `
+        <div><strong>Hall:</strong> ${getHallKey()}</div>
+        <div><strong>Emblem:</strong> ${item.name}</div>
+        <div><strong>From:</strong> ${donorName}</div>
+        ${note ? `<div><strong>Note:</strong> "${note}"</div>` : ""}
+        <div class="text-amber-300 font-bold pt-1">Total Due: $${amountDue.toFixed(2)} USD</div>
+      `;
+      document.getElementById("hp-status").textContent = "Ready to validate via HandyPay.";
+      document.getElementById("handypay-modal").classList.add("open");
+    }
+
+    function closeHandyPayModal() {
+      pendingCheckout = null;
+      document.getElementById("handypay-modal").classList.remove("open");
+    }
+
+    function placeCatalogEmblemInWorld(item, donorName, note) {
+      addItem({
+        name: item.name,
+        type: "image",
+        src: item.src,
+        w: item.w || 160,
+        h: item.h || 160,
+        x: 1120 + Math.round(Math.random() * 80 - 40),
+        y: 650 + Math.round(Math.random() * 80 - 40),
+        autoScale: true,
+        reflection: true,
+        hsTitle: `${item.name} — ${donorName}`,
+        hsBody: note || `Gifted/placed by ${donorName}`
+      });
+    }
+
+    function confirmHandyPayPayment() {
+      if (!pendingCheckout) return;
+      const { item, donorName, note, amountDue, exchangeFrom } = pendingCheckout;
+      const orders = getAllOrders();
+
+      if (exchangeFrom) {
+        const idx = orders.findIndex(o => o.id === exchangeFrom.id);
+        if (idx >= 0) orders[idx].payment_status = "exchanged";
+      }
+
+      const goesToBasket = isVisitorMode;
+      const newOrder = {
+        id: "ord_" + Date.now(),
+        hall_key: getHallKey(),
+        buyer_role: isVisitorMode ? "visitor" : "creator",
+        donor_name: donorName,
+        dedication_note: note,
+        item,
+        amount_paid: amountDue,
+        handypay_ref: "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
+        payment_status: "paid",
+        fulfillment_status: goesToBasket ? "in_basket" : "placed",
+        created_at: new Date().toISOString()
+      };
+      orders.unshift(newOrder);
+      saveAllOrders(orders);
+
+      closeHandyPayModal();
+      exchangeSourceOrder = null;
+
+      if (!goesToBasket) {
+        placeCatalogEmblemInWorld(item, donorName, note);
+        closeShopModal();
+        setStatus(`Placed "${item.name}" in Sanctuary Hall`);
+      } else {
+        updateHallMetaUI();
+        renderRegisterBasket();
+        switchShopTab("register");
+        setStatus(`Sent "${item.name}" to Creator Pickup Basket`);
+      }
+    }
+
+    function renderRegisterBasket() {
+      const list = document.getElementById("register-list");
+      list.innerHTML = "";
+      const orders = getHallOrders().filter(o => o.payment_status !== "exchanged");
+      if (!orders.length) {
+        list.innerHTML = `<div class="text-slate-400">No items in the Hall Register or Pickup Basket yet.</div>`;
+        return;
+      }
+      orders.forEach(o => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between bg-slate-900 border border-slate-800 rounded p-2.5 gap-2";
+        const isInBasket = o.fulfillment_status === "in_basket";
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <img src="${o.item.src}" class="w-10 h-10 object-contain bg-slate-950 rounded p-1" />
+            <div>
+              <div class="font-bold text-slate-100">${o.item.name} <span class="text-amber-300 font-normal">($${Number(o.amount_paid).toFixed(2)})</span></div>
+              <div class="text-[11px] text-slate-400">From ${o.donor_name} (${o.buyer_role}) ${o.dedication_note ? `• "${o.dedication_note}"` : ""}</div>
+            </div>
+          </div>
+          <div class="action-slot"></div>
+        `;
+        const slot = row.querySelector(".action-slot");
+        if (isInBasket && !isVisitorMode) {
+          const btn = document.createElement("button");
+          btn.className = "px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px]";
+          btn.textContent = "Pick Up & Place in Hall";
+          btn.onclick = () => {
+            const all = getAllOrders();
+            const found = all.find(x => x.id === o.id);
+            if (found) found.fulfillment_status = "placed";
+            saveAllOrders(all);
+            placeCatalogEmblemInWorld(o.item, o.donor_name, o.dedication_note);
+            closeShopModal();
+          };
+          slot.appendChild(btn);
+        } else {
+          const tag = document.createElement("span");
+          tag.className = "px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]";
+          tag.textContent = isInBasket ? "In Creator Basket" : "Placed in Hall";
+          slot.appendChild(tag);
+        }
+        list.appendChild(row);
+      });
+    }
+
+    function getWishlist() {
+      return JSON.parse(localStorage.getItem("sanctuary_shop_wishlist") || "[]");
+    }
+
+    function submitWishlistItem() {
+      const name = document.getElementById("wish-name-inp").value.trim();
+      const who = document.getElementById("wish-who-inp").value.trim() || "Community Member";
+      if (!name) return;
+      const list = getWishlist();
+      list.unshift({ id: "w_" + Date.now(), name, who, votes: 1 });
+      localStorage.setItem("sanctuary_shop_wishlist", JSON.stringify(list));
+      document.getElementById("wish-name-inp").value = "";
+      renderWishlist();
+    }
+
+    function renderWishlist() {
+      const box = document.getElementById("wishlist-list");
+      box.innerHTML = "";
+      const list = getWishlist();
+      if (!list.length) {
+        box.innerHTML = `<div class="text-slate-400">No stock requests yet.</div>`;
+        return;
+      }
+      list.forEach(w => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between bg-slate-900 border border-slate-800 rounded p-2.5";
+        row.innerHTML = `
+          <div>
+            <div class="font-bold text-slate-100">${w.name}</div>
+            <div class="text-[11px] text-slate-400">Requested by ${w.who}</div>
+          </div>
+          <button class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px]">▲ Support (${w.votes})</button>
+        `;
+        row.querySelector("button").onclick = () => {
+          w.votes += 1;
+          localStorage.setItem("sanctuary_shop_wishlist", JSON.stringify(list));
+          renderWishlist();
+        };
+        box.appendChild(row);
+      });
+    }
+
+    function renderExchanges() {
+      const box = document.getElementById("exchange-list");
+      const sel = document.getElementById("refund-order-sel");
+      box.innerHTML = "";
+      sel.innerHTML = "";
+      const eligible = getHallOrders().filter(o => o.payment_status === "paid");
+      if (!eligible.length) {
+        box.innerHTML = `<div class="text-slate-400">No eligible paid orders in this Hall.</div>`;
+        sel.innerHTML = `<option value="">None</option>`;
+        return;
+      }
+      eligible.forEach(o => {
+        const opt = document.createElement("option");
+        opt.value = o.id;
+        opt.textContent = `${o.item.name} ($${Number(o.amount_paid).toFixed(2)})`;
+        sel.appendChild(opt);
+
+        const row = document.createElement("div");
+        row.className = "bg-slate-900 border border-slate-800 rounded p-2.5 space-y-2";
+        const isSwapping = exchangeSourceOrder?.id === o.id;
+        row.innerHTML = `
+          <div class="flex justify-between items-center">
+            <div><strong>${o.item.name}</strong> • Paid $${Number(o.amount_paid).toFixed(2)} <span class="text-slate-400">(${o.handypay_ref})</span></div>
+            <button class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px] swap-btn">${isSwapping ? "Cancel" : "⇄ Exchange / Upgrade"}</button>
+          </div>
+        `;
+        row.querySelector(".swap-btn").onclick = () => {
+          exchangeSourceOrder = isSwapping ? null : o;
+          renderExchanges();
+        };
+        if (isSwapping) {
+          const targets = SHOP_CATALOG.filter(c => c.price_usd >= Number(o.amount_paid) && c.id !== o.item.id);
+          const bar = document.createElement("div");
+          bar.className = "flex gap-2 pt-1";
+          const targetSel = document.createElement("select");
+          targetSel.className = "flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200";
+          targets.forEach(t => {
+            const diff = Math.max(0, t.price_usd - Number(o.amount_paid));
+            const op = document.createElement("option");
+            op.value = t.id;
+            op.textContent = diff === 0 ? `${t.name} ($0.00 difference)` : `${t.name} (+$${diff.toFixed(2)} upgrade)`;
+            targetSel.appendChild(op);
+          });
+          const goBtn = document.createElement("button");
+          goBtn.className = "px-2.5 py-1 bg-amber-500 text-slate-950 font-bold rounded text-[11px]";
+          goBtn.textContent = "Proceed";
+          goBtn.onclick = () => {
+            const chosen = SHOP_CATALOG.find(c => c.id === targetSel.value);
+            if (chosen) startHandyPayCheckout(chosen, o);
+          };
+          bar.append(targetSel, goBtn);
+          row.appendChild(bar);
+        }
+        box.appendChild(row);
+      });
+    }
+
+    function submitRefundRequest() {
+      const orderId = document.getElementById("refund-order-sel").value;
+      const reason = document.getElementById("refund-reason-inp").value.trim();
+      const msg = document.getElementById("refund-msg");
+      if (!orderId || !reason) return (msg.textContent = "Select an order and enter a reason.");
+      const all = getAllOrders();
+      const found = all.find(o => o.id === orderId);
+      if (found) found.payment_status = "refund_requested";
+      saveAllOrders(all);
+      document.getElementById("refund-reason-inp").value = "";
+      msg.textContent = "Refund request logged for system-issue review.";
+      renderExchanges();
+    }
+
+    // =========================================================
+    // 11. INITIALIZATION
+    // =========================================================
+    async function bootstrap() {
+      if (isVisitorMode) {
+        document.body.classList.add("visitor-mode");
+      }
+      if (sb) {
+        const { data } = await sb.auth.getSession().catch(() => ({ data: { session: null } }));
+        if (data?.session?.user) {
+          currentUser = data.session.user;
+        }
+      }
+      updateAuthUI();
+      applyBackdropVisuals();
+      applyCamera();
+      updateHallMetaUI();
+      await loadFromUrlParam();
+    }
+
+    bootstrap();
   </script>
 </body>
 </html>
