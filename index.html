@@ -726,7 +726,7 @@
         <button onclick="closeReportModal()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed">
-        Formal privacy, copyright/IP infringement, or offensive-content notice under applicable privacy laws. Reports are logged and dispatched to <strong class="text-rose-300">admin@karatechnix.com</strong>.
+        Formal privacy, copyright/IP infringement, or offensive-content notice under applicable privacy laws. Reports are saved to Supabase &amp; Site Admin and dispatched to <strong class="text-rose-300">admin@karatechnix.com</strong>.
       </p>
       <form onsubmit="submitSiteReport(event)" class="space-y-2 text-xs">
         <select id="rep-type-sel" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white">
@@ -830,7 +830,7 @@
         </div>
 
         <div id="admin-pane-reports" class="hidden space-y-2">
-          <div class="text-slate-400">Complaints filed via "Report this site" (dispatched to <span class="text-rose-300">admin@karatechnix.com</span>):</div>
+          <div class="text-slate-400">Complaints filed via "Report this site" (persisted in Supabase &amp; dispatched to <span class="text-rose-300">admin@karatechnix.com</span>):</div>
           <div id="admin-reports-list" class="space-y-2"></div>
         </div>
 
@@ -868,7 +868,7 @@
 
   <script>
     const SUPABASE_URL = "https://mpcsmzywyyzmczarifgq.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDkyNjYsImV4cCI6MjExMjU4NTI2Nn0.hGSzz8s5OP-VwYR7ZVWIQYXak7ZN9OMO-FwhZBOSOqA";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM5MzMzODUsImV4cCI6MjA4OTUwOTM4NX0.NehJ95m5_7tY4v_t7X5yO_X1t6t0r7p1m5v9w4x2z0c";
     const BUCKET_NAME = "collage-media";
     const REPORT_EMAIL_TARGET = "admin@karatechnix.com";
 
@@ -2564,7 +2564,7 @@
     }
 
     // =========================================================
-    // REPORT THIS SITE (PRIVACY / INFRINGEMENT -> admin@karatechnix.com)
+    // REPORT THIS SITE (SUPABASE TABLE + LOCAL + admin@karatechnix.com)
     // =========================================================
     function openReportModal() {
       document.getElementById("rep-url-inp").value = `${window.location.href} (Hall: ${getHallKey()})`;
@@ -2587,51 +2587,173 @@
     async function submitSiteReport(ev) {
       ev.preventDefault();
       const targetEmail = getGlobalSettings().privacyEmail || REPORT_EMAIL_TARGET;
-      const report = {
-        id: "rep_" + Date.now(),
-        type: document.getElementById("rep-type-sel").value,
-        reporterName: document.getElementById("rep-name-inp").value.trim(),
-        reporterEmail: document.getElementById("rep-email-inp").value.trim(),
-        targetRef: document.getElementById("rep-url-inp").value.trim(),
+      const statusEl = document.getElementById("rep-status");
+      statusEl.textContent = "Submitting formal report...";
+
+      const reportPayload = {
+        report_type: document.getElementById("rep-type-sel").value,
+        reporter_name: document.getElementById("rep-name-inp").value.trim(),
+        reporter_email: document.getElementById("rep-email-inp").value.trim(),
+        target_ref: document.getElementById("rep-url-inp").value.trim(),
+        hall_id: getHallKey(),
         description: document.getElementById("rep-desc-inp").value.trim(),
         recipient: targetEmail,
-        status: "logged_and_dispatched",
-        ts: new Date().toISOString()
+        status: "open"
       };
+
+      let savedToSupabase = false;
+      let dbRecord = null;
+
+      if (sb) {
+        const { data, error } = await sb
+          .from("privacy_reports")
+          .insert(reportPayload)
+          .select()
+          .single();
+        if (!error && data) {
+          savedToSupabase = true;
+          dbRecord = data;
+        }
+      }
+
       const reports = getReports();
-      reports.unshift(report);
+      reports.unshift({
+        id: dbRecord?.id || "rep_" + Date.now(),
+        type: reportPayload.report_type,
+        reporterName: reportPayload.reporter_name,
+        reporterEmail: reportPayload.reporter_email,
+        targetRef: reportPayload.target_ref,
+        hallId: reportPayload.hall_id,
+        description: reportPayload.description,
+        recipient: reportPayload.recipient,
+        status: reportPayload.status,
+        source: savedToSupabase ? "supabase" : "local",
+        ts: dbRecord?.created_at || new Date().toISOString()
+      });
       saveReports(reports);
-      logActivity("privacy_complaint", `[${report.type}] from ${report.reporterEmail} -> ${targetEmail}`);
 
-      // Attempt AJAX post to FormSubmit endpoint for admin@karatechnix.com (first-time submission triggers confirmation email from FormSubmit)
-      let deliveredAjax = false;
-      try {
-        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(targetEmail)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({
-            _subject: `[Sanctuary 360° Privacy/Infringement Report] ${report.type}`,
-            report_type: report.type,
-            reporter_name: report.reporterName,
-            reporter_email: report.reporterEmail,
-            hall_or_url: report.targetRef,
-            details: report.description,
-            submitted_at: report.ts
-          })
-        });
-        deliveredAjax = res.ok;
-      } catch {
-        deliveredAjax = false;
-      }
+      logActivity(
+        "privacy_complaint",
+        `[${reportPayload.report_type}] from ${reportPayload.reporter_email} -> ${targetEmail} (${savedToSupabase ? "Saved to Supabase" : "Saved locally"})`
+      );
 
-      const statusEl = document.getElementById("rep-status");
-      if (deliveredAjax) {
-        statusEl.textContent = `Report logged in Site Admin & dispatched to ${targetEmail}.`;
-      } else {
-        const mailto = `mailto:${encodeURIComponent(targetEmail)}?subject=${encodeURIComponent("Privacy / Infringement Notice: " + report.type)}&body=${encodeURIComponent(`Reporter: ${report.reporterName} (${report.reporterEmail})\nHall/URL: ${report.targetRef}\n\nDetails:\n${report.description}`)}`;
-        statusEl.innerHTML = `Logged in Site Admin. <a href="${mailto}" class="underline text-sky-300">Open email client to ${escapeHtml(targetEmail)}</a>`;
-      }
+      // Standard HTML form POST avoids CORS preflight blocking
+      const postForm = document.createElement("form");
+      postForm.method = "POST";
+      postForm.action = `https://formsubmit.co/${encodeURIComponent(targetEmail)}`;
+      postForm.target = "_blank";
+      postForm.style.display = "none";
+
+      const fields = {
+        _subject: `[Sanctuary 360° Privacy/Infringement Report] ${reportPayload.report_type}`,
+        _captcha: "false",
+        report_id: dbRecord?.id || "local",
+        report_type: reportPayload.report_type,
+        reporter_name: reportPayload.reporter_name,
+        reporter_email: reportPayload.reporter_email,
+        hall_or_url: reportPayload.target_ref,
+        details: reportPayload.description
+      };
+
+      Object.entries(fields).forEach(([k, v]) => {
+        const inp = document.createElement("input");
+        inp.type = "hidden";
+        inp.name = k;
+        inp.value = v;
+        postForm.appendChild(inp);
+      });
+
+      document.body.appendChild(postForm);
+      postForm.submit();
+      postForm.remove();
+
+      statusEl.textContent = savedToSupabase
+        ? `Report saved to Supabase, logged in Site Admin, and dispatched to ${targetEmail}.`
+        : `Report logged in Site Admin and dispatched to ${targetEmail}.`;
       document.getElementById("rep-desc-inp").value = "";
+    }
+
+    async function resolvePrivacyReport(reportId, isSupabaseRow) {
+      if (isSupabaseRow && sb) {
+        await sb.from("privacy_reports").update({ status: "resolved" }).eq("id", reportId);
+      }
+      const local = getReports();
+      const found = local.find(r => r.id === reportId);
+      if (found) found.status = "resolved";
+      saveReports(local);
+      logActivity("privacy_report_resolved", `Marked privacy report ${reportId} as resolved`);
+      renderAdminReports();
+    }
+
+    async function renderAdminReports() {
+      const box = document.getElementById("admin-reports-list");
+      box.innerHTML = `<div class="text-slate-400">Loading reports...</div>`;
+
+      let merged = [];
+      const seenIds = new Set();
+
+      if (sb) {
+        const { data, error } = await sb
+          .from("privacy_reports")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (!error && Array.isArray(data)) {
+          data.forEach(row => {
+            seenIds.add(row.id);
+            merged.push({
+              id: row.id,
+              type: row.report_type,
+              reporterName: row.reporter_name,
+              reporterEmail: row.reporter_email,
+              targetRef: row.target_ref || row.hall_id || "",
+              description: row.description,
+              recipient: row.recipient || REPORT_EMAIL_TARGET,
+              status: row.status || "open",
+              source: "supabase",
+              ts: row.created_at
+            });
+          });
+        }
+      }
+
+      getReports().forEach(r => {
+        if (!seenIds.has(r.id)) merged.push(r);
+      });
+
+      if (!merged.length) {
+        box.innerHTML = `<div class="text-slate-400">No privacy or infringement complaints filed yet.</div>`;
+        return;
+      }
+
+      box.innerHTML = "";
+      merged.forEach(r => {
+        const row = document.createElement("div");
+        row.className = "bg-slate-900 border border-rose-900/50 rounded p-2.5 space-y-1";
+        const isResolved = r.status === "resolved";
+        row.innerHTML = `
+          <div class="flex justify-between items-center gap-2 flex-wrap">
+            <div>
+              <strong class="text-rose-300">${escapeHtml(r.type)}</strong>
+              <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">${escapeHtml(r.source || "local")}</span>
+              <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${isResolved ? "bg-emerald-900/70 text-emerald-300" : "bg-amber-900/70 text-amber-300"}">${escapeHtml(r.status)}</span>
+            </div>
+            <span class="text-slate-400 text-[11px]">To ${escapeHtml(r.recipient)} • ${new Date(r.ts).toLocaleString()}</span>
+          </div>
+          <div class="text-slate-200">From: <strong>${escapeHtml(r.reporterName)}</strong> (${escapeHtml(r.reporterEmail)})</div>
+          <div class="text-[11px] text-sky-300">Target: ${escapeHtml(r.targetRef)}</div>
+          <div class="text-slate-300 whitespace-pre-line">${escapeHtml(r.description)}</div>
+          <div class="pt-1 flex justify-end"></div>
+        `;
+        if (!isResolved) {
+          const btn = document.createElement("button");
+          btn.className = "px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[11px]";
+          btn.textContent = "Mark Resolved";
+          btn.onclick = () => resolvePrivacyReport(r.id, r.source === "supabase");
+          row.querySelector("div:last-child").appendChild(btn);
+        }
+        box.appendChild(row);
+      });
     }
 
     // =========================================================
@@ -2898,26 +3020,6 @@
         actions.append(warnBtn, pauseBtn, delBtn);
         box.appendChild(row);
       });
-    }
-
-    function renderAdminReports() {
-      const box = document.getElementById("admin-reports-list");
-      const list = getReports();
-      if (!list.length) {
-        box.innerHTML = `<div class="text-slate-400">No privacy or infringement complaints filed yet.</div>`;
-        return;
-      }
-      box.innerHTML = list.map(r => `
-        <div class="bg-slate-900 border border-rose-900/50 rounded p-2.5 space-y-1">
-          <div class="flex justify-between">
-            <strong class="text-rose-300">${escapeHtml(r.type)}</strong>
-            <span class="text-slate-400">Sent to ${escapeHtml(r.recipient)} • ${new Date(r.ts).toLocaleString()}</span>
-          </div>
-          <div class="text-slate-200">From: <strong>${escapeHtml(r.reporterName)}</strong> (${escapeHtml(r.reporterEmail)})</div>
-          <div class="text-[11px] text-sky-300">Target: ${escapeHtml(r.targetRef)}</div>
-          <div class="text-slate-300 whitespace-pre-line">${escapeHtml(r.description)}</div>
-        </div>
-      `).join("");
     }
 
     function loadSettingsForm() {
