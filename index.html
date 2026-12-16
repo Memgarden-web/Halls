@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>360° Panoramic Sanctuary Collage Studio, Shop &amp; Admin</title>
+  <title>Memorial Sanctuary Hall — 360° Sanctuary Collage Studio, Shop &amp; Admin · Sweet Solace by Karatechnix</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -148,6 +148,10 @@
     #present-hud { display: none; }
     body.presenting #present-hud { display: flex; }
 
+    /* Visitor (Guest) Mode: hide the full Owner studio chrome and show a clean
+       read-only Guest bar with only Gift / Audio / Tour / Fullscreen, plus the
+       floating "Light a Candle" private-condolence affordance. */
+    body.visitor-mode #top-bar,
     body.visitor-mode #sidebar,
     body.visitor-mode .delete-x,
     body.visitor-mode .resize-handle,
@@ -157,8 +161,57 @@
     body.visitor-mode #btn-load-json,
     body.visitor-mode #btn-logout,
     body.visitor-mode #hall-id-box,
-    body.visitor-mode #shop-hall-badge { display: none !important; }
+    body.visitor-mode #shop-hall-badge,
+    body.visitor-mode .owner-only { display: none !important; }
     body.visitor-mode .scene-item { cursor: pointer; }
+
+    /* Guest top bar (black, per the approved Guest view mockup) */
+    #guest-top-bar {
+      display: none;
+      position: fixed; top: 0; left: 0; right: 0; height: 3rem;
+      background: #000; border-bottom: 1px solid #1f2937;
+      align-items: center; justify-content: space-between;
+      padding: 0 0.75rem; gap: 0.5rem; z-index: 45;
+    }
+    body.visitor-mode #guest-top-bar { display: flex; }
+    #guest-top-bar .gtb-brand { color: #fbbf24; font-weight: 700; letter-spacing: 0.04em; font-size: 0.82rem; white-space: nowrap; }
+    #guest-top-bar .gtb-status { color: #6b7280; font-style: italic; font-size: 0.68rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #guest-top-bar .gtb-right { display: flex; align-items: center; gap: 0.4rem; }
+    #guest-top-bar .gtb-btn {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.4rem 0.85rem; border-radius: 0.4rem; font-size: 0.76rem;
+      font-weight: 600; color: #e5e7eb; background: #111827;
+      border: 1px solid #1f2937; cursor: pointer; white-space: nowrap;
+    }
+    #guest-top-bar .gtb-btn:hover { background: #1f2937; }
+    #guest-top-bar .gtb-gift {
+      background: #f59e0b; color: #0a0a0a; border-color: #fbbf24;
+    }
+    #guest-top-bar .gtb-gift:hover { background: #fbbf24; }
+    #guest-top-bar .gtb-owner {
+      font-size: 0.64rem; color: #6b7280; background: transparent; border: none;
+      text-decoration: underline; padding: 0.3rem 0.4rem; font-weight: 500;
+    }
+    #guest-top-bar .gtb-owner:hover { color: #9ca3af; }
+
+    /* Floating "Light a Candle" button for Guests (private condolence) */
+    #guest-candle-btn {
+      display: none; position: fixed; bottom: 1.5rem; left: 1.5rem; z-index: 44;
+      flex-direction: column; align-items: center; gap: 0.25rem;
+      background: rgba(17, 24, 39, 0.92); border: 1px solid #b45309;
+      color: #fcd34d; padding: 0.6rem 0.9rem; border-radius: 9999px;
+      cursor: pointer; backdrop-filter: blur(6px);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.55);
+    }
+    body.visitor-mode #guest-candle-btn { display: flex; }
+    #guest-candle-btn:hover { background: rgba(30, 27, 16, 0.96); }
+    #guest-candle-btn .candle-flame {
+      width: 13px; height: 17px;
+      background: radial-gradient(ellipse at 50% 80%, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+      border-radius: 50% 50% 50% 50% / 70% 70% 40% 40%;
+      box-shadow: 0 0 12px 3px rgba(245, 158, 11, 0.55);
+    }
+    #guest-candle-btn .candle-label { font-size: 0.62rem; letter-spacing: 0.02em; font-weight: 600; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82);
@@ -257,11 +310,30 @@
       </label>
       <button id="btn-save-cloud" onclick="saveToCloud()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded">Create Guest Link</button>
       <button onclick="togglePresentation(true)" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded">Present</button>
+      <button id="btn-condolences" onclick="openOwnerCondolencesModal()" class="hidden px-2.5 py-1.5 bg-amber-700 hover:bg-amber-600 text-amber-100 rounded font-medium border border-amber-500/40 relative">
+        Condolences <span id="condolences-badge" class="bg-slate-950 text-amber-300 px-1.5 py-0.2 rounded-full text-[10px] hidden">0</span>
+      </button>
 
       <button onclick="openAdminGate()" class="px-2.5 py-1.5 bg-purple-800 hover:bg-purple-700 text-purple-100 rounded font-medium border border-purple-500/40">Site Admin</button>
       <span id="user-badge" class="text-slate-400 px-1">Guest</span>
       <button id="btn-open-auth" onclick="openAuthModal()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-medium">Owner Login / Sign Up</button>
       <button id="btn-logout" onclick="logoutCreator()" class="hidden px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-300 rounded">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- Guest (Visitor) Top Bar: clean read-only chrome with only the 4 controls
+       from the approved Guest view mockup. Hidden for the Owner via CSS. -->
+  <div id="guest-top-bar">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="gtb-brand">SANCTUARY 360°</span>
+      <span id="guest-status-msg" class="gtb-status">Ready</span>
+    </div>
+    <div class="gtb-right">
+      <button onclick="openShopEntryModal('catalog')" class="gtb-btn gtb-gift">Gift this Hall</button>
+      <button onclick="guestToggleAudio()" id="gtb-audio-btn" class="gtb-btn">Play Audio</button>
+      <button onclick="guestToggleTour()" id="gtb-tour-btn" class="gtb-btn">Tour</button>
+      <button onclick="guestToggleFullscreen()" id="gtb-fs-btn" class="gtb-btn">Full screen</button>
+      <button onclick="openAuthModal()" class="gtb-btn gtb-owner" title="Hall Owner sign in">Owner?</button>
     </div>
   </div>
 
@@ -303,6 +375,49 @@
         <textarea id="gb-msg-inp" rows="2" required placeholder="Write a condolence, memory, or blessing..." class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white"></textarea>
         <button type="submit" class="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded">Sign Guestbook</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Floating "Light a Candle" affordance for Guests (private condolence) -->
+  <button id="guest-candle-btn" onclick="openCandleModal()" title="Leave a private condolence for the Host">
+    <span class="candle-flame"></span>
+    <span class="candle-label">Light a Candle</span>
+  </button>
+
+  <!-- Light a Candle / Private Condolence Modal (Guest writes, Host reads) -->
+  <div id="candle-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3" style="border-color:#b45309;">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-amber-300">Light a Candle</h3>
+        <button onclick="closeCandleModal()" class="text-slate-400 hover:text-white text-lg">×</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">Leave a private condolence, blessing, or memory for the Host of this Hall. Only the Host will see your message — other visitors cannot.</p>
+      <form id="candle-form" onsubmit="submitCandleMessage(event)" class="space-y-2 text-xs">
+        <input id="candle-name-inp" type="text" required placeholder="Your Name" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+        <textarea id="candle-msg-inp" rows="3" required placeholder="Write a private condolence, blessing, or memory..." class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white"></textarea>
+        <button type="submit" class="w-full py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded">Light Candle</button>
+      </form>
+      <div id="candle-thanks" class="hidden text-center space-y-2 py-2">
+        <div class="text-amber-300 font-semibold text-sm">Your candle has been lit. Thank you.</div>
+        <div class="text-slate-400 text-xs">Your message has been delivered privately to the Host.</div>
+        <button onclick="closeCandleModal()" type="button" class="mt-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-slate-200">Close</button>
+      </div>
+      <div class="border-t border-slate-800 pt-2">
+        <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Candles you have lit here</div>
+        <div id="candle-my-list" class="max-h-40 overflow-y-auto space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner: Private Condolences Modal -->
+  <div id="condolences-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3" style="border-color:#b45309;">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-amber-300">Private Condolences <span id="condolences-count" class="text-slate-400 text-xs font-normal">(0)</span></h3>
+        <button onclick="closeOwnerCondolencesModal()" class="text-slate-400 hover:text-white text-lg">×</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">Messages left privately by visitors who lit a candle in this Hall. Each visitor can only see their own; you see all.</p>
+      <div id="condolences-list" class="max-h-80 overflow-y-auto space-y-2"></div>
     </div>
   </div>
 
@@ -598,6 +713,7 @@
         <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
       <p class="text-xs text-slate-400">Sign in to manage your Memorial Halls, claim visitor gifts, convert gifts to store credit, and view accounting reports.</p>
+      <p class="text-[10px] text-slate-500">Memorial Sanctuary Hall platform by Karatechnix Virtual Services · Central Shop operated by Sweet Solace.</p>
       <input id="auth-email" type="email" placeholder="owner@example.com" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white" />
       <div class="relative">
         <input id="auth-password" type="password" placeholder="Password (min 6 chars)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 pr-10 text-sm text-white" />
@@ -651,12 +767,13 @@
       <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2 flex-wrap">
         <div>
           <h3 class="text-base font-bold text-amber-400 flex items-center gap-2 flex-wrap">
-            <span>✦ Memorial Emblems Shop &amp; Hall Register</span>
+            <span>✦ Sweet Solace Memorial Emblems Shop &amp; Hall Register</span>
             <span id="shop-session-badge" class="text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-emerald-300">Guest</span>
             <span id="shop-hall-badge" class="font-mono text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-sky-300">draft-local</span>
             <span id="shop-credit-badge" class="hidden font-mono text-xs bg-emerald-950 border border-emerald-600/60 px-2 py-0.5 rounded text-emerald-300">Credit: $0.00</span>
           </h3>
           <p id="shop-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
+          <p class="text-[10px] text-slate-500 mt-1">Operated by <span class="text-amber-400/90 font-semibold">Sweet Solace</span> — a <span class="text-purple-300">Karatechnix Virtual Services</span> production. All Hall tributes are procured &amp; fulfilled through the central Sweet Solace Shop.</p>
         </div>
         <div class="flex items-center gap-2">
           <button id="guest-owner-login-btn" onclick="closeShopModal(); openAuthModal();" class="hidden px-2.5 py-1 bg-sky-700 hover:bg-sky-600 rounded text-xs text-white font-semibold">Hall Owner? Sign In</button>
@@ -846,10 +963,10 @@
   <div id="admin-gate-modal" class="modal-backdrop">
     <div class="modal-card space-y-3 border-purple-500/50">
       <div class="flex justify-between items-center">
-        <h3 class="text-base font-bold text-purple-300">Site-Admin Portal Access</h3>
+        <h3 class="text-base font-bold text-purple-300">🛡 Site-Admin Portal — Karatechnix Virtual Services</h3>
         <button onclick="closeAdminGate()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
-      <p class="text-xs text-slate-300">Enter the Site Admin passcode to manage accounting, per-item HandyPay links, refunds, shop catalog stock, creator moderation, privacy complaints, global settings, and logs.</p>
+      <p class="text-xs text-slate-300">Karatechnix Virtual Services Site-Admin: enter the passcode to manage global accounting, per-item HandyPay links, refunds, shop catalog stock, creator moderation, privacy complaints, global settings, and activity logs.</p>
       <div class="relative">
         <input id="admin-pass-inp" type="password" placeholder="Admin Passcode (default: karatechnix-admin)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 pr-10 text-sm text-white" />
         <button type="button" onclick="togglePasswordPeek('admin-pass-inp', this)" title="Show / Hide Passcode" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300 text-sm">
@@ -868,8 +985,8 @@
     <div class="modal-card wide-card border-purple-500/50">
       <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2">
         <div>
-          <h3 class="text-base font-bold text-purple-300">🛡 Site-Admin Portal</h3>
-          <p class="text-xs text-slate-400">Global Shop Accounting, Per-Item HandyPay Links, Refunds, Shop Stock, Creators, Privacy Reports &amp; Logs.</p>
+          <h3 class="text-base font-bold text-purple-300">🛡 Site-Admin Control Center</h3>
+          <p class="text-xs text-slate-400">Karatechnix Virtual Services — Global Shop Accounting, Per-Item HandyPay Links, Refunds, Shop Stock, Creators, Privacy Reports &amp; Logs.</p>
         </div>
         <button onclick="closeAdminModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs">✕ Close</button>
       </div>
@@ -1179,7 +1296,10 @@
     }
 
     function setStatus(msg) {
-      document.getElementById("status-msg").textContent = msg;
+      const a = document.getElementById("status-msg");
+      if (a) a.textContent = msg;
+      const b = document.getElementById("guest-status-msg");
+      if (b) b.textContent = msg;
     }
 
     function getHallKey() {
@@ -1377,6 +1497,7 @@
       }
 
       if (toggleBtn) toggleBtn.textContent = a.isPlaying ? "Pause" : "Play";
+      syncGuestAudioLabel();
 
       if (audio && a.src) {
         if (a.isPlaying) {
@@ -2479,6 +2600,206 @@
     }
 
     // =========================================================
+    // GUEST TOP BAR + "LIGHT A CANDLE" PRIVATE CONDOLENCE
+    // Guests see a clean read-only bar (Gift / Audio / Tour / Fullscreen)
+    // and a floating candle button that opens a private message form.
+    // Messages go to guest_comments (INSERT-only for Guests; only the Hall
+    // Owner can SELECT them) and are mirrored in localStorage so a returning
+    // Guest can still see the candles they personally lit.
+    // =========================================================
+
+    function guestToggleAudio() {
+      const audio = document.getElementById("bg-audio");
+      const hasTrack = !!(state.audio && state.audio.src);
+      const hasPad = !!(state.audio && state.audio.synthPad);
+      if (!hasTrack && !hasPad) {
+        setStatus("This Hall has no background audio.");
+        return;
+      }
+      if (hasTrack) {
+        if (audio.paused) { audio.play().catch(() => {}); state.audio = { ...(state.audio||{}), isPlaying: true }; }
+        else { audio.pause(); state.audio = { ...(state.audio||{}), isPlaying: false }; }
+      } else {
+        // Synth-pad only: toggle locally. Guests never persist audio state.
+        toggleSynthPad(false);
+      }
+      syncGuestAudioLabel();
+    }
+
+    function syncGuestAudioLabel() {
+      const btn = document.getElementById("gtb-audio-btn");
+      if (!btn) return;
+      const audio = document.getElementById("bg-audio");
+      const hasAny = (state.audio && state.audio.src) || (state.audio && state.audio.synthPad);
+      if (!hasAny) { btn.textContent = "Audio"; return; }
+      const playing = (state.audio && state.audio.src)
+        ? !audio.paused
+        : !!(state.audio && state.audio.synthPad && synthActive);
+      btn.textContent = playing ? "Pause Audio" : "Play Audio";
+    }
+
+    function guestToggleTour() {
+      toggleTour();
+      const btn = document.getElementById("gtb-tour-btn");
+      if (btn) btn.textContent = tourTimer ? "Stop Tour" : "Tour";
+    }
+
+    function guestToggleFullscreen() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else {
+        const el = document.documentElement;
+        if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      }
+    }
+
+    (function attachGuestFsListener() {
+      const upd = () => {
+        const btn = document.getElementById("gtb-fs-btn");
+        if (btn) btn.textContent = document.fullscreenElement ? "Exit Full screen" : "Full screen";
+      };
+      document.addEventListener("fullscreenchange", upd);
+      document.addEventListener("webkitfullscreenchange", upd);
+    })();
+
+    // ----- Candle / private condolence -----
+    function openCandleModal() {
+      const modal = document.getElementById("candle-modal");
+      if (!modal) return;
+      renderGuestOwnCandles();
+      document.getElementById("candle-form").classList.remove("hidden");
+      document.getElementById("candle-thanks").classList.add("hidden");
+      modal.classList.add("open");
+    }
+
+    function closeCandleModal() {
+      document.getElementById("candle-modal").classList.remove("open");
+    }
+
+    function getGuestOwnCandles(roomId) {
+      try { return JSON.parse(localStorage.getItem("sanctuary_my_candles_" + roomId) || "[]"); }
+      catch { return []; }
+    }
+
+    function renderGuestOwnCandles() {
+      const box = document.getElementById("candle-my-list");
+      if (!box) return;
+      const rid = sharedRoomId || state.id || "draft";
+      const mine = getGuestOwnCandles(rid);
+      if (!mine.length) {
+        box.innerHTML = `<div class="text-slate-500 text-xs">You have not lit a candle in this Hall yet.</div>`;
+        return;
+      }
+      box.innerHTML = mine.map(c => `
+        <div class="bg-slate-950 border border-amber-700/40 rounded p-2">
+          <div class="text-amber-300 font-semibold text-xs">${escapeHtml(c.guest_name)}</div>
+          <div class="text-slate-300 whitespace-pre-line mt-0.5 text-xs">${escapeHtml(c.message)}</div>
+          <div class="text-slate-500 text-[10px] mt-1">${new Date(c.created_at).toLocaleString()}</div>
+        </div>`).join("");
+    }
+
+    async function submitCandleMessage(ev) {
+      ev.preventDefault();
+      const name = document.getElementById("candle-name-inp").value.trim();
+      const message = document.getElementById("candle-msg-inp").value.trim();
+      if (!name || !message) return;
+      const roomId = sharedRoomId || state.id;
+      if (!roomId) {
+        setStatus("This Hall has not been published yet; ask the Host to create a Guest Link.");
+        return;
+      }
+      const payload = { room_id: roomId, guest_name: name.slice(0, 120), message: message.slice(0, 2000) };
+      let delivered = false;
+      if (sb) {
+        const { error } = await sb.from("guest_comments").insert(payload);
+        if (!error) delivered = true;
+        else setStatus("Could not deliver your candle: " + (error.message || error));
+      } else {
+        setStatus("Saved locally — the Host will receive it when online.");
+      }
+      const mine = getGuestOwnCandles(roomId);
+      mine.unshift({ ...payload, created_at: new Date().toISOString() });
+      localStorage.setItem("sanctuary_my_candles_" + roomId, JSON.stringify(mine.slice(0, 50)));
+      document.getElementById("candle-form").classList.add("hidden");
+      document.getElementById("candle-thanks").classList.remove("hidden");
+      renderGuestOwnCandles();
+      if (delivered) setStatus("Your candle has been lit — thank you.");
+    }
+
+    // ----- Owner: read all private condolences for this Hall -----
+    async function openOwnerCondolencesModal() {
+      if (!isVerifiedHallOwner()) { setStatus("Only the Hall Owner can view private condolences."); return; }
+      if (!sb) { setStatus("Cloud not configured."); return; }
+      const roomId = sharedRoomId || state.id;
+      if (!roomId) { setStatus("No Hall loaded."); return; }
+      document.getElementById("condolences-modal").classList.add("open");
+      const listEl = document.getElementById("condolences-list");
+      listEl.innerHTML = `<div class="text-slate-400 text-xs">Loading...</div>`;
+      const { data, error } = await sb.from("guest_comments")
+        .select("guest_name,message,created_at")
+        .eq("room_id", roomId)
+        .order("created_at", { ascending: false });
+      if (error) { listEl.innerHTML = `<div class="text-rose-400 text-xs">${escapeHtml(error.message)}</div>`; return; }
+      renderOwnerCondolencesList(data || []);
+    }
+
+    function closeOwnerCondolencesModal() {
+      document.getElementById("condolences-modal").classList.remove("open");
+    }
+
+    function renderOwnerCondolencesList(rows) {
+      const listEl = document.getElementById("condolences-list");
+      const countEl = document.getElementById("condolences-count");
+      if (countEl) countEl.textContent = `(${rows.length})`;
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="text-slate-500 text-xs">No private condolences have been left yet.</div>`;
+        return;
+      }
+      listEl.innerHTML = rows.map(c => `
+        <div class="bg-slate-950 border border-amber-700/40 rounded p-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-amber-300 font-semibold text-xs">${escapeHtml(c.guest_name)}</span>
+            <span class="text-slate-500 text-[10px]">${new Date(c.created_at).toLocaleString()}</span>
+          </div>
+          <div class="text-slate-200 whitespace-pre-line mt-1.5 text-xs">${escapeHtml(c.message)}</div>
+        </div>`).join("");
+    }
+
+    async function refreshOwnerCondolencesCount() {
+      if (!isVerifiedHallOwner() || !sb) return;
+      const roomId = sharedRoomId || state.id;
+      if (!roomId) return;
+      const { count, error } = await sb.from("guest_comments")
+        .select("*", { count: "exact", head: true })
+        .eq("room_id", roomId);
+      const badge = document.getElementById("condolences-badge");
+      if (!badge) return;
+      if (!error && count) { badge.textContent = count; badge.classList.remove("hidden"); }
+      else { badge.textContent = "0"; badge.classList.add("hidden"); }
+    }
+
+    function subscribeToGuestCommentsRealtime() {
+      if (!sb || !isVerifiedHallOwner()) return;
+      const roomId = sharedRoomId || state.id;
+      if (!roomId) return;
+      if (window._guestCommentsChannel) { try { sb.removeChannel(window._guestCommentsChannel); } catch (e) {} }
+      window._guestCommentsChannel = sb.channel("hall-comments-" + roomId)
+        .on("postgres_changes",
+          { event: "INSERT", schema: "public", table: "guest_comments", filter: "room_id=eq." + roomId },
+          (payload) => {
+            const c = payload.new || {};
+            setStatus(`New private condolence from ${c.guest_name || "a visitor"}`);
+            if (document.getElementById("condolences-modal").classList.contains("open")) {
+              openOwnerCondolencesModal();
+            } else {
+              refreshOwnerCondolencesCount();
+            }
+          })
+        .subscribe();
+    }
+
+    // =========================================================
     // CREATOR AUTH, REAL OWNERSHIP CHECK, GUEST LINK & JSON
     // =========================================================
     function getCreatorsRoster() {
@@ -2568,6 +2889,8 @@
           await syncRoomOrdersFromCloud();
           subscribeToHallOrdersRealtime();
           subscribeToHallSceneRealtime();
+          subscribeToGuestCommentsRealtime();
+          refreshOwnerCondolencesCount();
           // After login, pull the freshest scene from cloud in case another device edited it
           await refreshRoomFromCloud();
           closeAuthModal();
@@ -2603,15 +2926,19 @@
       const badge = document.getElementById("user-badge");
       const loginBtn = document.getElementById("btn-open-auth");
       const logoutBtn = document.getElementById("btn-logout");
+      const condBtn = document.getElementById("btn-condolences");
       if (currentUser) {
         badge.textContent = isVerifiedHallOwner() ? `Owner: ${currentUser.email}` : currentUser.email;
         loginBtn.classList.add("hidden");
         logoutBtn.classList.remove("hidden");
+        if (condBtn) condBtn.classList.toggle("hidden", !isVerifiedHallOwner());
       } else {
         badge.textContent = isVisitorMode ? "Guest Visitor" : "Unregistered Draft";
         loginBtn.classList.remove("hidden");
         logoutBtn.classList.add("hidden");
+        if (condBtn) condBtn.classList.add("hidden");
       }
+      syncGuestAudioLabel();
     }
 
     // Kept for backwards-compat with the "Create Guest Link" button & doAuth flow;
@@ -2677,6 +3004,9 @@
     }
 
     function applyLoadedState(statusText) {
+      // Reflect the Hall's own title in the browser tab (visible to Guests and Owner alike,
+      // and updates live when the Owner renames the Hall)
+      document.title = (state.title || "Memorial Sanctuary Hall") + " · Sweet Solace by Karatechnix";
       document.getElementById("room-title").value = state.title || "Shared Sanctuary";
       document.getElementById("bg-url-inp").value = state.backdrop || "";
       document.getElementById("bg-mode").value = state.backdropMode || "auto";
@@ -4158,6 +4488,10 @@
       // Subscribe the canvas + audio to rooms.scene_data realtime so Guests
       // see & hear the Owner's edits live (Shop already syncs via shop_orders).
       subscribeToHallSceneRealtime();
+      // Owner: subscribe to private guest condolences ("candle" messages) and
+      // seed the top-bar badge with the current count.
+      subscribeToGuestCommentsRealtime();
+      refreshOwnerCondolencesCount();
 
       // Browsers block audio autoplay until a user gesture; unlock on first click/touch/keydown
       ["click", "touchstart", "keydown"].forEach(ev =>
