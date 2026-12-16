@@ -234,7 +234,7 @@
   <div id="top-bar" class="fixed top-0 left-0 right-0 h-12 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 flex items-center justify-between z-40 text-xs gap-2">
     <div class="flex items-center gap-2 min-w-0">
       <span class="font-bold text-amber-400 tracking-wide whitespace-nowrap">SANCTUARY 360°</span>
-      <input id="room-title" type="text" value="Memorial Sanctuary Hall" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-36 focus:outline-none focus:border-amber-500" />
+      <input id="room-title" type="text" value="Memorial Sanctuary Hall" oninput="scheduleSceneAutoSave()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-36 focus:outline-none focus:border-amber-500" />
       <span id="status-msg" class="text-slate-400 italic truncate max-w-[175px]">Ready</span>
     </div>
 
@@ -1085,7 +1085,9 @@
       backdropMode: "auto",
       camera: { panX: 0, panY: 0, zoom: 0.65 },
       items: [],
-      keyframes: []
+      keyframes: [],
+      // Persisted audio state so Guests hear exactly what the Owner chose
+      audio: { src: "", volume: 0.75, isPlaying: false, synthPad: false }
     };
 
     let currentUser = null;
@@ -1114,6 +1116,15 @@
     let ownerCreditBalance = 0;
     let realtimeSub = null;
     let pollInterval = null;
+    // --- Scene & Audio realtime sync (Host <-> Guest) ---
+    let realtimeSceneSub = null;
+    let scenePollInterval = null;
+    let sceneAutoSaveTimer = null;
+    let lastSelfWriteAt = 0;          // echo-guard: ignore realtime echoes of our own writes
+    let lastSeenUpdatedAt = null;     // monotonic server timestamp to skip stale updates
+    let isApplyingRemoteScene = false; // suppress auto-save while applying a remote patch
+    let lastAppliedAudioSrc = "";     // avoid restarting the <audio> element on every patch
+    let audioUnlocked = false;        // browser autoplay-policy unlock flag
 
     const videoEls = new Map();
     const domItemEls = new Map();
@@ -1268,6 +1279,223 @@
           syncRoomOrdersFromCloud();
         }, 12000);
       }
+    }
+
+    // =========================================================
+    // REALTIME SCENE SYNC (HOST CANVAS, BACKDROP & AUDIO -> GUEST)
+    // The Shop already syncs via shop_orders realtime above.
+    // These functions do the same job for the rooms.scene_data
+    // payload (items, backdrop, camera tour, audio track/volume).
+    // =========================================================
+    function subscribeToHallSceneRealtime() {
+      const hallId = getHallKey();
+      if (!sb || !hallId || String(hallId).startsWith("draft") || String(hallId).startsWith("local-")) return;
+      if (realtimeSceneSub) {
+        sb.removeChannel(realtimeSceneSub);
+        realtimeSceneSub = null;
+      }
+      realtimeSceneSub = sb
+        .channel("hall-scene-" + hallId)
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rooms", filter: `id=eq.${hallId}` }, async (payload) => {
+          // Echo guard: ignore the bounce-back of our own write
+          if (Date.now() - lastSelfWriteAt < 1500) return;
+          const newRow = payload.new;
+          if (!newRow || !newRow.updated_at) return;
+          const ts = new Date(newRow.updated_at).getTime();
+          if (lastSeenUpdatedAt && ts <= lastSeenUpdatedAt) return;
+          lastSeenUpdatedAt = ts;
+          await applyRemoteSceneUpdate(newRow);
+        })
+        .subscribe();
+
+      // Fallback polling (Supabase free-tier realtime can occasionally drop events)
+      if (!scenePollInterval) {
+        scenePollInterval = setInterval(async () => {
+          if (Date.now() - lastSelfWriteAt < 2000) return;
+          if (!sb) return;
+          const { data } = await sb.from("rooms")
+            .select("scene_data,updated_at")
+            .eq("id", hallId)
+            .maybeSingle();
+          if (data && data.updated_at) {
+            const ts = new Date(data.updated_at).getTime();
+            if (!lastSeenUpdatedAt || ts > lastSeenUpdatedAt) {
+              lastSeenUpdatedAt = ts;
+              await applyRemoteSceneUpdate({ scene_data: data.scene_data, updated_at: data.updated_at });
+            }
+          }
+        }, 8000);
+      }
+    }
+
+    // Apply a scene_data patch received from the cloud (Guest or Owner's 2nd tab)
+    async function applyRemoteSceneUpdate(row) {
+      if (!row || !row.scene_data) return;
+      const incoming = row.scene_data;
+      isApplyingRemoteScene = true;
+      try {
+        const prevSelected = selectedId;
+        // Preserve the viewer's own camera (pan/zoom) so their walk-around is not disrupted
+        const viewerCamera = state.camera;
+        state = {
+          ...state,
+          ...incoming,
+          id: state.id,
+          owner_user_id: state.owner_user_id,
+          audio: { ...(state.audio || {}), ...(incoming.audio || {}) },
+          // Owner keeps the incoming camera; Guests keep their own navigation
+          camera: isVerifiedHallOwner() ? (incoming.camera || viewerCamera) : viewerCamera
+        };
+        applyLoadedState(isVisitorMode ? "Hall updated by Owner" : "Hall synced");
+        applyAudioState();
+        if (prevSelected && state.items.some(i => i.id === prevSelected)) {
+          selectItem(prevSelected);
+        } else {
+          selectItem(null);
+        }
+      } finally {
+        isApplyingRemoteScene = false;
+      }
+    }
+
+    // Restore <audio> element + synth pad to match state.audio (used on load & on every remote update)
+    function applyAudioState() {
+      const audio = document.getElementById("bg-audio");
+      const volInp = document.getElementById("audio-vol");
+      const toggleBtn = document.getElementById("audio-toggle-btn");
+      const a = state.audio || {};
+      const vol = (typeof a.volume === "number") ? a.volume : 0.75;
+
+      if (volInp) volInp.value = vol;
+      if (audio) audio.volume = vol;
+
+      // Only swap the src when it actually changed, so a minor item edit doesn't restart the music
+      if (audio && a.src && a.src !== lastAppliedAudioSrc) {
+        audio.src = a.src;
+        lastAppliedAudioSrc = a.src;
+        try { audio.load(); } catch (e) {}
+      }
+
+      if (toggleBtn) toggleBtn.textContent = a.isPlaying ? "Pause" : "Play";
+
+      if (audio && a.src) {
+        if (a.isPlaying) {
+          audio.play().catch(() => { /* browser may block until user gesture; unlockAudioOnGesture will retry */ });
+        } else {
+          audio.pause();
+        }
+      }
+
+      // Synth pad is oscillator-based, so Guests reproduce it locally without any file
+      if (a.synthPad && !synthActive) {
+        toggleSynthPad(false);
+      } else if (!a.synthPad && synthActive) {
+        toggleSynthPad(false);
+      }
+    }
+
+    // Browsers block autoplay with sound until a user gesture; unlock on first interaction
+    function unlockAudioOnGesture() {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      const audio = document.getElementById("bg-audio");
+      const a = state.audio || {};
+      if (a.isPlaying && audio && audio.src) {
+        audio.play().catch(() => {});
+      }
+      // Wake a synth pad that was started by a remote patch before any gesture
+      if (synthCtx && synthCtx.state === "suspended") {
+        synthCtx.resume().catch(() => {});
+      }
+      if (a.synthPad && !synthActive) {
+        toggleSynthPad(false);
+      }
+    }
+
+    // Debounced auto-save: any mutation by the Owner is persisted to the rooms table
+    // so Guests receive it via realtime. No-op for Guests (read-only) and during remote apply.
+    function scheduleSceneAutoSave() {
+      if (!isVerifiedHallOwner()) return;
+      if (isApplyingRemoteScene) return;
+      if (!state.id || String(state.id).startsWith("draft") || String(state.id).startsWith("local-")) return;
+      if (sceneAutoSaveTimer) clearTimeout(sceneAutoSaveTimer);
+      sceneAutoSaveTimer = setTimeout(() => {
+        sceneAutoSaveTimer = null;
+        persistSceneToCloud({ silent: true });
+      }, 1400);
+    }
+
+    // Persist the current scene (items, backdrop, camera, audio) to Supabase rooms table.
+    // Replaces the old ensureRoomPersisted so both manual "Create Guest Link" and auto-save share one path.
+    async function persistSceneToCloud(opts = {}) {
+      const copyLink = opts.copyLink === true;
+      const silent = opts.silent === true;
+
+      if (!currentUser) {
+        if (!silent) {
+          openAuthModal();
+          document.getElementById("auth-msg").textContent = "Sign in or register as a Hall Owner before creating a shareable Guest Link.";
+        }
+        return null;
+      }
+
+      state.title = document.getElementById("room-title").value;
+      state.owner_user_id = currentUser.id;
+
+      const saveLocal = (reasonMsg) => {
+        const localId = state.id || "local-" + Date.now();
+        state.id = localId;
+        localStorage.setItem("sanctuary_room_" + localId, JSON.stringify(state));
+        ensureCreatorInRoster(currentUser?.email, localId);
+        const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(localId)}`;
+        window.history.replaceState({}, "", `?room=${encodeURIComponent(localId)}`);
+        if (copyLink) navigator.clipboard.writeText(shareUrl).catch(() => {});
+        updateHallMetaUI();
+        logActivity("guest_link_created", `Created guest link for Hall ${localId}`);
+        if (!silent) setStatus(reasonMsg);
+        return localId;
+      };
+
+      if (!sb || String(currentUser.id).startsWith("local_")) {
+        return saveLocal(copyLink ? "Guest link created & copied!" : "Saved locally");
+      }
+
+      const payload = {
+        title: state.title,
+        scene_data: state,
+        user_id: currentUser.id,
+        updated_at: new Date().toISOString()
+      };
+
+      const query = (state.id && !String(state.id).startsWith("local-"))
+        ? sb.from("rooms").update(payload).eq("id", state.id).select().single()
+        : sb.from("rooms").insert(payload).select().single();
+
+      lastSelfWriteAt = Date.now();
+      const { data, error } = await query;
+      if (error) {
+        const isRls403 = error.code === "42501" || /row-level security|permission denied|403/i.test(error.message || "");
+        if (isRls403) {
+          return saveLocal("Supabase RLS 403: using local guest link");
+        }
+        if (!silent) setStatus("Error: " + error.message);
+        return null;
+      }
+
+      state.id = data.id;
+      state.owner_user_id = data.user_id || currentUser.id;
+      if (data.updated_at) lastSeenUpdatedAt = new Date(data.updated_at).getTime();
+      localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
+      ensureCreatorInRoster(currentUser?.email, data.id);
+      const shareUrl = `${window.location.origin}${window.location.pathname}?room=${data.id}`;
+      window.history.replaceState({}, "", `?room=${data.id}`);
+      if (copyLink) await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      updateHallMetaUI();
+      subscribeToHallOrdersRealtime();
+      subscribeToHallSceneRealtime();
+      logActivity("scene_saved", `Saved Hall ${data.id} scene to cloud`);
+      if (!silent) setStatus(copyLink ? "Guest link created & copied!" : "Hall saved to cloud");
+      return data.id;
     }
 
     function dismissOwnerGiftAlert() {
@@ -1434,6 +1662,8 @@
       if (finishedDrag) {
         renderItems();
         renderLayersList();
+        // Persist new position / size / warp so Guests see the moved object
+        scheduleSceneAutoSave();
       }
     });
 
@@ -1533,6 +1763,7 @@
       applyBackdropVisuals();
       logActivity("backdrop_updated", `Set backdrop URL (${mode})`);
       setStatus("Backdrop updated");
+      scheduleSceneAutoSave();
     }
 
     async function uploadFileToCloudOrLocal(file) {
@@ -1566,6 +1797,7 @@
       state.backdropMode = file.type.startsWith("video/") || isVideoUrl(file.name) ? "video" : "image";
       document.getElementById("bg-url-inp").value = url;
       applyBackdropVisuals();
+      scheduleSceneAutoSave();
     }
 
     async function uploadMedia(e) {
@@ -1687,6 +1919,7 @@
       selectItem(item.id);
       renderItems();
       renderLayersList();
+      scheduleSceneAutoSave();
     }
 
     function openGuestbookModal(item) {
@@ -1737,10 +1970,24 @@
       renderGuestbookEntries(item);
       renderItems();
       logActivity("guestbook_signed", `${name} signed "${item.gbTitle || "Guestbook"}"`);
-      if (state.id) {
+      // Owner: route through the unified cloud persist (also bumps updated_at for realtime).
+      // Guest: sign via the sign_guestbook RPC (rooms RLS blocks direct writes) + local mirror.
+      if (isVerifiedHallOwner()) {
+        scheduleSceneAutoSave();
+      } else if (state.id) {
         localStorage.setItem("sanctuary_room_" + state.id, JSON.stringify(state));
         if (sb && !String(state.id).startsWith("local-")) {
-          await sb.from("rooms").update({ scene_data: state }).eq("id", state.id).catch(() => {});
+          // rooms RLS blocks anonymous UPDATEs, so Guests sign via the
+          // sign_guestbook SECURITY DEFINER RPC (merges atomically server-side,
+          // bumps updated_at, and the Owner receives it over realtime).
+          const { error: gbError } = await sb.rpc("sign_guestbook", {
+            p_room_id: state.id,
+            p_item_id: item.id,
+            p_name: name,
+            p_relation: relation,
+            p_message: message
+          }).catch((e) => ({ error: e }));
+          if (gbError) setStatus("Signature kept locally (cloud sync failed: " + (gbError.message || "unknown") + ")");
         }
       }
       setStatus("Guestbook signed");
@@ -1990,9 +2237,11 @@
       if (key === "textContent") {
         const inner = domItemEls.get(item.id)?.querySelector(".text-box-inner");
         if (inner) inner.textContent = val || "Tribute Text";
+        scheduleSceneAutoSave();
         return;
       }
       selectItem(selectedId);
+      scheduleSceneAutoSave();
     }
 
     function updateSize(dim, val) {
@@ -2000,6 +2249,7 @@
       if (!item || val < 20) return;
       item[dim] = val;
       applySingleItemTransform(item);
+      scheduleSceneAutoSave();
     }
 
     function applyCandlePreset() {
@@ -2010,16 +2260,17 @@
       item.contrast = 108;
       item.saturation = 112;
       selectItem(selectedId);
+      scheduleSceneAutoSave();
     }
 
     function toggleLock() {
       const item = state.items.find(i => i.id === selectedId);
-      if (item) { item.locked = !item.locked; selectItem(selectedId); }
+      if (item) { item.locked = !item.locked; selectItem(selectedId); scheduleSceneAutoSave(); }
     }
 
     function toggleVisibility() {
       const item = state.items.find(i => i.id === selectedId);
-      if (item) { item.hidden = !item.hidden; selectItem(selectedId); }
+      if (item) { item.hidden = !item.hidden; selectItem(selectedId); scheduleSceneAutoSave(); }
     }
 
     function toggleCornerPin() {
@@ -2034,18 +2285,20 @@
         item.pins = [{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}];
         pinMode = false;
         selectItem(selectedId);
+        scheduleSceneAutoSave();
       }
     }
 
     function shiftLayer(dir) {
       const item = state.items.find(i => i.id === selectedId);
-      if (item) { item.zManual += dir; applySingleItemTransform(item); }
+      if (item) { item.zManual += dir; applySingleItemTransform(item); scheduleSceneAutoSave(); }
     }
 
     function deleteItem(id) {
       state.items = state.items.filter(i => i.id !== id);
       if (selectedId === id) selectItem(null);
       else { renderItems(); renderLayersList(); }
+      scheduleSceneAutoSave();
     }
 
     function deleteSelected() {
@@ -2055,6 +2308,7 @@
     function clearAllItems() {
       state.items = [];
       selectItem(null);
+      scheduleSceneAutoSave();
     }
 
     function renderLayersList() {
@@ -2086,59 +2340,99 @@
 
     // =========================================================
     // AUDIO, ORGAN PAD & GUIDED TOUR
+    // Audio state is persisted into state.audio so Guests hear the
+    // same track / volume / play-state the Owner chose. The synth
+    // pad is oscillator-based so Guests reproduce it locally.
     // =========================================================
     function uploadAudio(e) {
       const file = e.target.files[0];
       if (!file) return;
       const audio = document.getElementById("bg-audio");
-      audio.src = URL.createObjectURL(file);
+      let srcUrl = "";
+      if (sb) {
+        // Upload to Supabase Storage so Guests can stream the same track
+        setStatus("Uploading audio to cloud...");
+        srcUrl = "";
+        uploadFileToCloudOrLocal(file).then((url) => {
+          finishAudioUpload(audio, url, file);
+        }).catch(() => {
+          // Fallback: local blob URL (only audible in this browser)
+          const blobUrl = URL.createObjectURL(file);
+          finishAudioUpload(audio, blobUrl, file);
+        });
+      } else {
+        // No Supabase: local blob only
+        srcUrl = URL.createObjectURL(file);
+        finishAudioUpload(audio, srcUrl, file);
+      }
+    }
+
+    function finishAudioUpload(audio, srcUrl, file) {
+      audio.src = srcUrl;
+      lastAppliedAudioSrc = srcUrl;
+      audio.volume = (state.audio && typeof state.audio.volume === "number") ? state.audio.volume : 0.75;
+      state.audio = { src: srcUrl, volume: audio.volume, isPlaying: true, synthPad: synthActive };
       audio.play().then(() => {
         document.getElementById("audio-toggle-btn").textContent = "Pause";
         logActivity("audio_uploaded", `Loaded audio: ${file.name}`);
         setStatus("Playing: " + file.name);
       }).catch(() => setStatus("Click Play to start audio"));
+      scheduleSceneAutoSave();
     }
 
     function toggleAudio() {
       const audio = document.getElementById("bg-audio");
       const btn = document.getElementById("audio-toggle-btn");
       if (!audio.src) return setStatus("Upload audio or toggle Organ Pad");
-      if (audio.paused) { audio.play(); btn.textContent = "Pause"; }
-      else { audio.pause(); btn.textContent = "Play"; }
+      if (audio.paused) { audio.play(); btn.textContent = "Pause"; state.audio = { ...(state.audio||{}), isPlaying: true, synthPad: synthActive }; }
+      else { audio.pause(); btn.textContent = "Play"; state.audio = { ...(state.audio||{}), isPlaying: false, synthPad: synthActive }; }
+      scheduleSceneAutoSave();
     }
 
     function updateAudioVol(v) {
-      document.getElementById("bg-audio").volume = +v;
+      const audio = document.getElementById("bg-audio");
+      audio.volume = +v;
+      state.audio = { ...(state.audio||{}), volume: +v, src: state.audio?.src || audio.src, isPlaying: !audio.paused, synthPad: synthActive };
+      scheduleSceneAutoSave();
     }
 
-    function toggleSynthPad() {
+    // persist=true when triggered by the Owner clicking the button (so it auto-saves).
+    // persist=false when called from applyAudioState() while applying a remote patch.
+    function toggleSynthPad(persist = true) {
       const btn = document.getElementById("synth-btn");
       if (synthActive && synthCtx) {
         synthCtx.close();
         synthCtx = null;
         synthActive = false;
         btn.classList.remove("bg-amber-600", "text-white");
-        return;
+      } else {
+        synthCtx = new (window.AudioContext || window.webkitAudioContext)();
+        // A context created without a user gesture (e.g. started by a remote
+        // patch on a Guest's browser) begins suspended — try to wake it now;
+        // unlockAudioOnGesture will retry after the first interaction.
+        if (synthCtx.state === "suspended") synthCtx.resume().catch(() => {});
+        const gain = synthCtx.createGain();
+        gain.gain.value = 0.06;
+        gain.connect(synthCtx.destination);
+        [130.81, 196.00, 246.94, 293.66].forEach((freq) => {
+          const osc = synthCtx.createOscillator();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          osc.connect(gain);
+          osc.start();
+        });
+        synthActive = true;
+        btn.classList.add("bg-amber-600", "text-white");
+        setStatus("Warm sanctuary pad active");
       }
-      synthCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const gain = synthCtx.createGain();
-      gain.gain.value = 0.06;
-      gain.connect(synthCtx.destination);
-      [130.81, 196.00, 246.94, 293.66].forEach((freq) => {
-        const osc = synthCtx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        osc.connect(gain);
-        osc.start();
-      });
-      synthActive = true;
-      btn.classList.add("bg-amber-600", "text-white");
-      setStatus("Warm sanctuary pad active");
+      state.audio = { ...(state.audio||{}), synthPad: synthActive };
+      if (persist) scheduleSceneAutoSave();
     }
 
     function addKeyframe() {
       state.keyframes.push({ ...state.camera });
       renderKeyframes();
+      scheduleSceneAutoSave();
     }
 
     function renderKeyframes() {
@@ -2148,7 +2442,7 @@
       state.keyframes.forEach((kf, i) => {
         const row = document.createElement("div");
         row.className = "flex items-center justify-between bg-slate-900 px-2 py-1 rounded";
-        row.innerHTML = `<span>Stop #${i + 1} (${Math.round(kf.zoom * 100)}%)</span> <button onclick="state.keyframes.splice(${i},1);renderKeyframes()" class="text-red-400">×</button>`;
+        row.innerHTML = `<span>Stop #${i + 1} (${Math.round(kf.zoom * 100)}%)</span> <button onclick="state.keyframes.splice(${i},1);renderKeyframes();scheduleSceneAutoSave()" class="text-red-400">×</button>`;
         list.appendChild(row);
       });
     }
@@ -2273,6 +2567,9 @@
           await refreshOwnerCreditBalance();
           await syncRoomOrdersFromCloud();
           subscribeToHallOrdersRealtime();
+          subscribeToHallSceneRealtime();
+          // After login, pull the freshest scene from cloud in case another device edited it
+          await refreshRoomFromCloud();
           closeAuthModal();
           logActivity("creator_login", `Signed in as ${currentUser.email}`);
           setStatus("Signed in as " + currentUser.email);
@@ -2317,66 +2614,14 @@
       }
     }
 
+    // Kept for backwards-compat with the "Create Guest Link" button & doAuth flow;
+    // now delegates to the unified persistSceneToCloud (which also auto-saves on every edit).
     async function ensureRoomPersisted(copyLink = false) {
-      if (!currentUser) {
-        openAuthModal();
-        document.getElementById("auth-msg").textContent = "Sign in or register as a Hall Owner before creating a shareable Guest Link.";
-        return null;
-      }
-
-      state.title = document.getElementById("room-title").value;
-      state.owner_user_id = currentUser.id;
-
-      const saveLocal = (reasonMsg) => {
-        const localId = state.id || "local-" + Date.now();
-        state.id = localId;
-        localStorage.setItem("sanctuary_room_" + localId, JSON.stringify(state));
-        ensureCreatorInRoster(currentUser?.email, localId);
-        const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(localId)}`;
-        window.history.replaceState({}, "", `?room=${encodeURIComponent(localId)}`);
-        if (copyLink) navigator.clipboard.writeText(shareUrl).catch(() => {});
-        updateHallMetaUI();
-        logActivity("guest_link_created", `Created guest link for Hall ${localId}`);
-        setStatus(reasonMsg);
-        return localId;
-      };
-
-      if (!sb || String(currentUser.id).startsWith("local_")) {
-        return saveLocal(copyLink ? "Guest link created & copied!" : "Saved locally");
-      }
-
-      const payload = { title: state.title, scene_data: state, user_id: currentUser.id };
-
-      const query = (state.id && !String(state.id).startsWith("local-"))
-        ? sb.from("rooms").update(payload).eq("id", state.id).select().single()
-        : sb.from("rooms").insert(payload).select().single();
-
-      const { data, error } = await query;
-      if (error) {
-        const isRls403 = error.code === "42501" || /row-level security|permission denied|403/i.test(error.message || "");
-        if (isRls403) {
-          return saveLocal("Supabase RLS 403: using local guest link");
-        }
-        setStatus("Error: " + error.message);
-        return null;
-      }
-
-      state.id = data.id;
-      state.owner_user_id = data.user_id || currentUser.id;
-      localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
-      ensureCreatorInRoster(currentUser?.email, data.id);
-      const shareUrl = `${window.location.origin}${window.location.pathname}?room=${data.id}`;
-      window.history.replaceState({}, "", `?room=${data.id}`);
-      if (copyLink) await navigator.clipboard.writeText(shareUrl).catch(() => {});
-      updateHallMetaUI();
-      subscribeToHallOrdersRealtime();
-      logActivity("guest_link_created", `Published Hall ${data.id} & generated guest link`);
-      setStatus(copyLink ? "Guest link created & copied!" : "Hall saved to cloud");
-      return data.id;
+      return persistSceneToCloud({ copyLink });
     }
 
     async function saveToCloud() {
-      await ensureRoomPersisted(true);
+      await persistSceneToCloud({ copyLink: true });
     }
 
     async function loadFromUrlParam() {
@@ -2384,9 +2629,13 @@
       const localSaved = localStorage.getItem("sanctuary_room_" + sharedRoomId);
       if (localSaved) {
         state = { ...state, ...JSON.parse(localSaved), id: sharedRoomId };
+        // Make sure audio key always exists on older saved states
+        if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
         if (!isVerifiedHallOwner()) state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
         applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
         logActivity("guest_entered_hall", `Entered Hall ${sharedRoomId}`);
+        // Always fetch the freshest cloud copy so a stale localStorage cache doesn't override Owner's latest edits
+        refreshRoomFromCloud();
         return;
       }
       if (!sb) return;
@@ -2400,6 +2649,8 @@
           owner_user_id: data.user_id || data.scene_data?.owner_user_id || null,
           title: data.title || state.title
         };
+        if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
+        if (data.updated_at) lastSeenUpdatedAt = new Date(data.updated_at).getTime();
         if (isVerifiedHallOwner()) {
           isVisitorMode = false;
           document.body.classList.remove("visitor-mode");
@@ -2409,6 +2660,19 @@
         localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
         applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
         logActivity("guest_entered_hall", `Entered Hall ${data.id}`);
+      }
+    }
+
+    // Lightweight refresh of scene_data + updated_at from the cloud (does not reset camera).
+    async function refreshRoomFromCloud() {
+      if (!sb || !sharedRoomId) return;
+      const { data } = await sb.from("rooms").select("scene_data,updated_at").eq("id", sharedRoomId).maybeSingle();
+      if (data && data.updated_at) {
+        const ts = new Date(data.updated_at).getTime();
+        if (!lastSeenUpdatedAt || ts > lastSeenUpdatedAt) {
+          lastSeenUpdatedAt = ts;
+          await applyRemoteSceneUpdate({ scene_data: data.scene_data, updated_at: data.updated_at });
+        }
       }
     }
 
@@ -2422,6 +2686,7 @@
       renderKeyframes();
       renderLayersList();
       updateHallMetaUI();
+      applyAudioState();
       setStatus(statusText);
     }
 
@@ -2889,7 +3154,12 @@
       const goesToBasket = !isOwnerVerified || destinationMode === "basket";
 
       if (exchangeFrom && sb) {
-        await sb.from("shop_orders").update({ payment_status: "exchanged" }).eq("id", exchangeFrom.id);
+        if (isOwnerVerified) {
+          await sb.from("shop_orders").update({ payment_status: "exchanged" }).eq("id", exchangeFrom.id);
+        } else {
+          // Guest swap: shop_orders RLS blocks anonymous UPDATEs, so use RPC.
+          await sb.rpc("mark_order_exchanged", { p_order_id: exchangeFrom.id }).catch(() => {});
+        }
       }
 
       await recordOrderAndLedger({
@@ -3298,7 +3568,17 @@
       if (!orderId || !reason) return (msg.textContent = "Select an order and enter a reason.");
 
       if (sb && !String(orderId).startsWith("ord_")) {
-        await sb.from("shop_orders").update({ payment_status: "refund_requested", refund_reason: reason }).eq("id", orderId);
+        if (isVerifiedHallOwner()) {
+          await sb.from("shop_orders").update({ payment_status: "refund_requested", refund_reason: reason }).eq("id", orderId);
+        } else {
+          // shop_orders RLS only allows the Owner to UPDATE, so Guests go
+          // through the request_order_refund SECURITY DEFINER RPC instead.
+          const { error: rfError } = await sb.rpc("request_order_refund", {
+            p_order_id: orderId,
+            p_reason: reason
+          }).catch((e) => ({ error: e }));
+          if (rfError) msg.textContent = "Cloud refund request failed: " + (rfError.message || "unknown") + " (kept locally)";
+        }
       }
       const all = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
       const found = all.find(o => o.id === orderId);
@@ -3871,9 +4151,18 @@
       updateAuthUI();
       applyBackdropVisuals();
       applyCamera();
+      applyAudioState();
       await refreshOwnerCreditBalance();
       await syncRoomOrdersFromCloud();
       subscribeToHallOrdersRealtime();
+      // Subscribe the canvas + audio to rooms.scene_data realtime so Guests
+      // see & hear the Owner's edits live (Shop already syncs via shop_orders).
+      subscribeToHallSceneRealtime();
+
+      // Browsers block audio autoplay until a user gesture; unlock on first click/touch/keydown
+      ["click", "touchstart", "keydown"].forEach(ev =>
+        window.addEventListener(ev, unlockAudioOnGesture, { once: true, passive: true })
+      );
 
       const savedPending = localStorage.getItem(PENDING_HP_STORAGE_KEY);
       if (savedPending) {
