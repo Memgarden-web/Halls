@@ -155,9 +155,9 @@
     body.visitor-mode #btn-save-cloud,
     body.visitor-mode #btn-save-json,
     body.visitor-mode #btn-load-json,
-    body.visitor-mode #btn-open-auth,
     body.visitor-mode #btn-logout,
-    body.visitor-mode #btn-exit-visitor { display: none !important; }
+    body.visitor-mode #hall-id-box,
+    body.visitor-mode #shop-hall-badge { display: none !important; }
     body.visitor-mode .scene-item { cursor: pointer; }
 
     .modal-backdrop {
@@ -174,7 +174,7 @@
       box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
     }
     .modal-card.wide-card {
-      width: 960px; max-height: 90vh; display: flex; flex-direction: column; padding: 0; overflow: hidden;
+      width: 980px; max-height: 90vh; display: flex; flex-direction: column; padding: 0; overflow: hidden;
     }
     .shop-tab.active, .admin-tab.active { background: #1e293b; color: #fbbf24; border-color: #f59e0b; }
     .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 12px; }
@@ -204,6 +204,18 @@
   </style>
 </head>
 <body>
+
+  <!-- Real-Time Incoming Gift Notification Banner (Shown to Authenticated Hall Owner) -->
+  <div id="owner-gift-alert" class="hidden fixed top-12 left-0 right-0 bg-emerald-600 text-white px-4 py-2 z-50 flex items-center justify-between gap-3 text-xs shadow-lg border-b border-emerald-400">
+    <div class="flex items-center gap-2 font-semibold">
+      <span class="px-2 py-0.5 bg-slate-950 text-emerald-300 rounded font-bold">✦ New Gift Arrived</span>
+      <span id="owner-gift-alert-text">A visitor sent a tribute emblem to your Pickup Basket!</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick="dismissOwnerGiftAlert(); openShopEntryModal('register');" class="px-3 py-1 bg-slate-950 hover:bg-slate-800 text-amber-300 font-bold rounded">Open Pickup Basket</button>
+      <button onclick="dismissOwnerGiftAlert()" class="px-2 py-1 bg-emerald-800 hover:bg-emerald-700 rounded font-bold">✕</button>
+    </div>
+  </div>
 
   <!-- Visible Return / Pending HandyPay Banner -->
   <div id="handypay-return-banner" class="hidden fixed top-12 left-0 right-0 bg-amber-500 text-slate-950 px-4 py-2 z-50 flex items-center justify-between gap-3 text-xs shadow-lg border-b border-amber-700">
@@ -248,7 +260,7 @@
 
       <button onclick="openAdminGate()" class="px-2.5 py-1.5 bg-purple-800 hover:bg-purple-700 text-purple-100 rounded font-medium border border-purple-500/40">Site Admin</button>
       <span id="user-badge" class="text-slate-400 px-1">Guest</span>
-      <button id="btn-open-auth" onclick="openAuthModal()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-medium">Login / Sign Up</button>
+      <button id="btn-open-auth" onclick="openAuthModal()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-medium">Owner Login / Sign Up</button>
       <button id="btn-logout" onclick="logoutCreator()" class="hidden px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-300 rounded">Sign Out</button>
     </div>
   </div>
@@ -306,13 +318,17 @@
     </div>
   </div>
 
-  <!-- Right Studio Sidebar -->
+  <!-- Right Studio Sidebar (Hidden in Visitor/Guest Mode) -->
   <div id="sidebar" class="fixed top-12 right-0 bottom-0 w-80 bg-slate-950/95 backdrop-blur border-l border-slate-800 overflow-y-auto p-3 z-30 text-xs space-y-3.5">
 
-    <div class="bg-slate-900 border border-slate-800 rounded p-2 space-y-1">
+    <div id="hall-id-box" class="bg-slate-900 border border-slate-800 rounded p-2 space-y-1">
       <div class="flex justify-between items-center">
         <span class="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">Hall ID</span>
         <span id="hall-id-label" class="font-mono text-sky-300 text-[11px]">draft-local</span>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">Store Credit</span>
+        <span id="sidebar-credit-label" class="font-mono text-emerald-300 text-[11px] font-bold">$0.00</span>
       </div>
       <div id="basket-summary-text" class="text-slate-400 text-[11px]">No pending visitor gifts in basket.</div>
     </div>
@@ -578,10 +594,11 @@
   <div id="auth-modal" class="modal-backdrop">
     <div class="modal-card space-y-3">
       <div class="flex justify-between items-center">
-        <h3 class="text-base font-bold text-amber-400">Creator Account</h3>
+        <h3 class="text-base font-bold text-amber-400">Hall Owner Account</h3>
         <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
-      <input id="auth-email" type="email" placeholder="creator@example.com" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white" />
+      <p class="text-xs text-slate-400">Sign in to manage your Memorial Halls, claim visitor gifts, convert gifts to store credit, and view accounting reports.</p>
+      <input id="auth-email" type="email" placeholder="owner@example.com" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white" />
       <div class="relative">
         <input id="auth-password" type="password" placeholder="Password (min 6 chars)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 pr-10 text-sm text-white" />
         <button type="button" onclick="togglePasswordPeek('auth-password', this)" title="Show / Hide Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300 text-sm">
@@ -590,65 +607,40 @@
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button onclick="doAuth('login')" class="py-2 bg-sky-600 hover:bg-sky-500 text-white rounded font-semibold text-xs">Sign In</button>
-        <button onclick="doAuth('signup')" class="py-2 bg-slate-800 hover:bg-slate-700 text-white rounded font-semibold text-xs border border-slate-700">Sign Up</button>
+        <button onclick="doAuth('signup')" class="py-2 bg-slate-800 hover:bg-slate-700 text-white rounded font-semibold text-xs border border-slate-700">Register Owner</button>
       </div>
       <div id="auth-msg" class="text-xs text-slate-400 min-h-[16px]"></div>
     </div>
   </div>
 
-  <!-- Shop Role Screening Modal (Guest vs. Owner) -->
-  <div id="shop-role-modal" class="modal-backdrop">
-    <div class="modal-card space-y-3 border-amber-500/50">
+  <!-- Owner Delivery Preference Modal (Shown ONLY to Authenticated Hall Owners) -->
+  <div id="owner-pref-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3 border-emerald-500/50">
       <div class="flex justify-between items-center">
-        <h3 class="text-base font-bold text-amber-400">Shop Access — Guest or Hall Owner?</h3>
-        <button onclick="closeShopRoleModal()" class="text-slate-400 hover:text-white text-lg">×</button>
+        <h3 class="text-base font-bold text-emerald-300">Verified Hall Owner — Delivery Mode</h3>
+        <button onclick="closeOwnerPrefModal()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
       <p class="text-xs text-slate-300">
-        Please indicate your status before entering the Shop. Guests send gifts to the <strong class="text-amber-300">Creator's Pickup Basket</strong>. Verified Hall Owners can choose <strong class="text-emerald-300">Auto-Place in Hall</strong> or <strong class="text-sky-300">Send to Basket</strong>.
+        Authenticated as <strong id="verified-owner-email" class="text-amber-300"></strong>. Choose where your own Shop purchases should go:
       </p>
-
-      <div class="grid grid-cols-2 gap-2 text-xs">
+      <div class="space-y-2 text-xs">
         <label class="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded p-2.5 cursor-pointer">
-          <input type="radio" name="shop-role-choice" value="guest" checked onchange="toggleOwnerVerifyBox()" class="accent-amber-500" />
+          <input type="radio" name="owner-delivery-mode" value="auto_place" checked class="accent-emerald-500" />
           <div>
-            <div class="font-bold text-white">Guest</div>
-            <div class="text-[11px] text-slate-400">Gift goes to Basket</div>
+            <div class="font-bold text-emerald-300">Auto-Place Directly in Hall</div>
+            <div class="text-[11px] text-slate-400">Places the emblem straight onto your 3D Sanctuary canvas upon checkout.</div>
           </div>
         </label>
         <label class="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded p-2.5 cursor-pointer">
-          <input type="radio" name="shop-role-choice" value="owner" onchange="toggleOwnerVerifyBox()" class="accent-amber-500" />
+          <input type="radio" name="owner-delivery-mode" value="basket" class="accent-sky-500" />
           <div>
-            <div class="font-bold text-white">Hall Owner</div>
-            <div class="text-[11px] text-slate-400">Verify Hall ID</div>
+            <div class="font-bold text-sky-300">Send to Pickup Basket</div>
+            <div class="text-[11px] text-slate-400">Holds the emblem in your Pickup Basket until you are ready to place or credit it.</div>
           </div>
         </label>
       </div>
-
-      <div id="owner-verify-box" class="hidden space-y-2 bg-slate-950 border border-slate-800 rounded p-3 text-xs">
-        <label class="block text-slate-300 font-semibold">Enter Hall ID to Verify</label>
-        <input id="verify-hall-id-inp" type="text" placeholder="e.g. hall ID or current hall ID" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono" />
-        <div class="flex items-center justify-between text-[11px] text-slate-400">
-          <span>Active Hall ID: <code id="hint-hall-id" class="text-sky-300"></code></span>
-          <button type="button" onclick="fillCurrentHallId()" class="text-amber-400 underline">Use Current ID</button>
-        </div>
-        <div class="pt-1">
-          <div class="text-slate-300 font-semibold mb-1">Owner Delivery Preference:</div>
-          <div class="flex gap-3">
-            <label class="flex items-center gap-1.5 text-emerald-300 cursor-pointer">
-              <input type="radio" name="owner-delivery-mode" value="auto_place" checked class="accent-emerald-500" />
-              Auto-Place in Hall
-            </label>
-            <label class="flex items-center gap-1.5 text-sky-300 cursor-pointer">
-              <input type="radio" name="owner-delivery-mode" value="basket" class="accent-sky-500" />
-              Send to Pickup Basket
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <div id="shop-role-msg" class="text-xs text-rose-400 min-h-[16px]"></div>
-      <button onclick="submitShopRoleScreening()" class="w-full py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
-        Continue to Shop
+      <button onclick="confirmOwnerShopEntry()" class="w-full py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
+        Enter Shop
       </button>
     </div>
   </div>
@@ -656,17 +648,18 @@
   <!-- Shop & Hall Register Modal -->
   <div id="shop-modal" class="modal-backdrop">
     <div class="modal-card wide-card">
-      <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2">
+      <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2 flex-wrap">
         <div>
           <h3 class="text-base font-bold text-amber-400 flex items-center gap-2 flex-wrap">
             <span>✦ Memorial Emblems Shop &amp; Hall Register</span>
             <span id="shop-session-badge" class="text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-emerald-300">Guest</span>
             <span id="shop-hall-badge" class="font-mono text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded text-sky-300">draft-local</span>
+            <span id="shop-credit-badge" class="hidden font-mono text-xs bg-emerald-950 border border-emerald-600/60 px-2 py-0.5 rounded text-emerald-300">Credit: $0.00</span>
           </h3>
           <p id="shop-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="closeShopModal(); openShopEntryModal('catalog')" class="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded text-xs text-amber-300">Switch Guest/Owner</button>
+          <button id="guest-owner-login-btn" onclick="closeShopModal(); openAuthModal();" class="hidden px-2.5 py-1 bg-sky-700 hover:bg-sky-600 rounded text-xs text-white font-semibold">Hall Owner? Sign In</button>
           <button onclick="closeShopModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs">✕ Close</button>
         </div>
       </div>
@@ -678,6 +671,7 @@
         </button>
         <button class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="wishlist" onclick="switchShopTab('wishlist')">Stock Wishlist</button>
         <button id="shop-tab-exchanges" class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="exchanges" onclick="switchShopTab('exchanges')">Exchanges &amp; Refunds</button>
+        <button id="shop-tab-accounting" class="shop-tab px-3 py-1.5 rounded border border-transparent font-semibold" data-tab="accounting" onclick="switchShopTab('accounting')">📊 Accounting &amp; Frequency</button>
       </div>
 
       <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
@@ -723,6 +717,33 @@
             <div id="refund-msg" class="text-emerald-400"></div>
           </div>
         </div>
+
+        <!-- Shop Accounting & Item Popularity Frequency Dashboard -->
+        <div id="shop-pane-accounting" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 p-2.5 rounded border border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-300 font-semibold">Period:</span>
+              <select id="acct-period-sel" onchange="renderAccountingDashboard('shop')" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="daily">Daily Breakdown</option>
+                <option value="monthly">Monthly Breakdown</option>
+                <option value="annual">Annual Breakdown</option>
+                <option value="all">All-Time Summary</option>
+              </select>
+            </div>
+            <button onclick="exportAccountingCSV('hall')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded">⬇ Export CSV Balance Sheet</button>
+          </div>
+          <div id="shop-acct-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
+              <div class="font-bold text-amber-300">Balance Sheet by Period</div>
+              <div id="shop-acct-periods" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
+              <div class="font-bold text-sky-300">Item Popularity / Frequency Chart</div>
+              <div id="shop-acct-freq" class="space-y-2 max-h-56 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -755,10 +776,13 @@
 
       <div class="flex gap-2">
         <button id="prev-buy-btn" type="button" class="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
-          Select &amp; Proceed to Payment
+          Select &amp; Proceed to HandyPay
+        </button>
+        <button id="prev-credit-btn" type="button" class="hidden px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded text-xs">
+          Pay with Credit
         </button>
         <button type="button" onclick="closeItemPreviewModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-xs">
-          Back to Catalog
+          Back
         </button>
       </div>
     </div>
@@ -808,7 +832,7 @@
         </select>
         <input id="rep-name-inp" type="text" required placeholder="Your Full Name / Rights Holder" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
         <input id="rep-email-inp" type="email" required placeholder="Your Reply Email" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
-        <input id="rep-url-inp" type="text" placeholder="Affected Hall ID or URL (auto-filled)" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+        <input id="rep-url-inp" type="text" placeholder="Affected Hall or URL" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
         <textarea id="rep-desc-inp" rows="3" required placeholder="Describe the infringement, privacy concern, or offending material..." class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white"></textarea>
         <div id="rep-status" class="text-xs text-emerald-400 min-h-[16px]"></div>
         <button type="submit" class="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded">
@@ -825,7 +849,7 @@
         <h3 class="text-base font-bold text-purple-300">Site-Admin Portal Access</h3>
         <button onclick="closeAdminGate()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
-      <p class="text-xs text-slate-300">Enter the Site Admin passcode to manage per-item HandyPay links, refunds, shop catalog stock, creator moderation, privacy complaints, global settings, and real-time logs.</p>
+      <p class="text-xs text-slate-300">Enter the Site Admin passcode to manage accounting, per-item HandyPay links, refunds, shop catalog stock, creator moderation, privacy complaints, global settings, and logs.</p>
       <div class="relative">
         <input id="admin-pass-inp" type="password" placeholder="Admin Passcode (default: karatechnix-admin)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 pr-10 text-sm text-white" />
         <button type="button" onclick="togglePasswordPeek('admin-pass-inp', this)" title="Show / Hide Passcode" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300 text-sm">
@@ -845,22 +869,49 @@
       <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2">
         <div>
           <h3 class="text-base font-bold text-purple-300">🛡 Site-Admin Portal</h3>
-          <p class="text-xs text-slate-400">Per-Item HandyPay Links, Refunds, Shop Stock, Creator Moderation, Privacy Reports, Global Settings &amp; Real-Time Logs.</p>
+          <p class="text-xs text-slate-400">Global Shop Accounting, Per-Item HandyPay Links, Refunds, Shop Stock, Creators, Privacy Reports &amp; Logs.</p>
         </div>
         <button onclick="closeAdminModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs">✕ Close</button>
       </div>
 
       <div class="flex gap-1.5 px-4 py-2 bg-slate-900 border-b border-slate-800 text-xs flex-wrap">
-        <button class="admin-tab active px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="logs" onclick="switchAdminTab('logs')">Real-Time Activity Log</button>
+        <button class="admin-tab active px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="accounting" onclick="switchAdminTab('accounting')">📊 Global Accounting</button>
+        <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="logs" onclick="switchAdminTab('logs')">Activity Log</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="refunds" onclick="switchAdminTab('refunds')">Refunds</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="stock" onclick="switchAdminTab('stock')">Shop Items &amp; HandyPay Links</button>
-        <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="creators" onclick="switchAdminTab('creators')">Creators (Warn/Pause/Delete)</button>
+        <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="creators" onclick="switchAdminTab('creators')">Creators</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="reports" onclick="switchAdminTab('reports')">Privacy Reports</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="settings" onclick="switchAdminTab('settings')">Global Settings</button>
       </div>
 
       <div class="p-4 overflow-y-auto flex-1 space-y-3 text-xs">
-        <div id="admin-pane-logs" class="space-y-2">
+        <div id="admin-pane-accounting" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 p-2.5 rounded border border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-300 font-semibold">Period:</span>
+              <select id="admin-acct-period-sel" onchange="renderAccountingDashboard('admin')" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="daily">Daily Breakdown</option>
+                <option value="monthly">Monthly Breakdown</option>
+                <option value="annual">Annual Breakdown</option>
+                <option value="all">All-Time Summary</option>
+              </select>
+            </div>
+            <button onclick="exportAccountingCSV('global')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded">⬇ Export Global CSV Spreadsheet</button>
+          </div>
+          <div id="admin-acct-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
+              <div class="font-bold text-amber-300">Global Balance Sheet by Period</div>
+              <div id="admin-acct-periods" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
+              <div class="font-bold text-sky-300">Global Item Popularity / Frequency Chart</div>
+              <div id="admin-acct-freq" class="space-y-2 max-h-56 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="admin-pane-logs" class="hidden space-y-2">
           <div class="flex justify-between items-center">
             <span class="text-slate-400">Live &amp; persisted site activity stream</span>
             <button onclick="clearActivityLogs()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-rose-300">Clear Logs</button>
@@ -1028,6 +1079,7 @@
 
     let state = {
       id: sharedRoomId || null,
+      owner_user_id: null,
       title: "Memorial Sanctuary Hall",
       backdrop: "https://images.unsplash.com/photo-1548625149-fc4a29cf7092?auto=format&fit=crop&w=2400&q=85",
       backdropMode: "auto",
@@ -1052,11 +1104,16 @@
     let synthActive = false;
     let pendingCheckout = null;
     let exchangeSourceOrder = null;
-    let pendingShopTabAfterRole = "catalog";
-    let shopSession = { role: "guest", verifiedHallId: null, ownerDelivery: "basket" };
+    let pendingShopTabAfterOwnerPref = "catalog";
+    let shopSession = { role: "guest", ownerDelivery: "basket" };
     let adminUnlocked = false;
     let worldRafId = null;
     let itemRafId = null;
+    let syncedOrdersCache = [];
+    let syncedLedgerCache = [];
+    let ownerCreditBalance = 0;
+    let realtimeSub = null;
+    let pollInterval = null;
 
     const videoEls = new Map();
     const domItemEls = new Map();
@@ -1067,6 +1124,13 @@
     const backdropVideoEl = document.getElementById("backdrop-video");
     const backdropYtEl = document.getElementById("backdrop-yt");
     const itemsLayer = document.getElementById("items-layer");
+
+    // True only when user is signed in AND owns the active Hall (or is creating a new draft while signed in)
+    function isVerifiedHallOwner() {
+      if (!currentUser) return false;
+      if (!sharedRoomId && !state.owner_user_id) return true;
+      return Boolean(state.owner_user_id && currentUser.id === state.owner_user_id);
+    }
 
     function getGlobalSettings() {
       const defaults = {
@@ -1123,11 +1187,108 @@
       localStorage.setItem("sanctuary_custom_catalog", JSON.stringify(list));
     }
 
+    // =========================================================
+    // SUPABASE REALTIME SYNC FOR ORDERS, CREDIT WALLET & LEDGER
+    // =========================================================
+    async function refreshOwnerCreditBalance() {
+      if (!currentUser) {
+        ownerCreditBalance = 0;
+        updateHallMetaUI();
+        return;
+      }
+      if (sb && !String(currentUser.id).startsWith("local_")) {
+        const { data } = await sb.from("owner_wallets").select("credit_balance").eq("user_id", currentUser.id).maybeSingle();
+        ownerCreditBalance = Number(data?.credit_balance || 0);
+      } else {
+        const wallets = JSON.parse(localStorage.getItem("sanctuary_local_wallets") || "{}");
+        ownerCreditBalance = Number(wallets[currentUser.email] || 0);
+      }
+      updateHallMetaUI();
+    }
+
+    async function syncRoomOrdersFromCloud() {
+      const hallId = getHallKey();
+      const localOrders = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]").filter(o => o.room_id === hallId || o.hall_key === hallId);
+
+      if (sb && hallId && !String(hallId).startsWith("draft")) {
+        const { data, error } = await sb
+          .from("shop_orders")
+          .select("*")
+          .eq("room_id", hallId)
+          .order("created_at", { ascending: false });
+        if (!error && Array.isArray(data)) {
+          syncedOrdersCache = data.map(row => ({
+            ...row,
+            hall_key: row.room_id,
+            item: {
+              id: row.item_id,
+              sku: row.item_sku,
+              name: row.item_name,
+              category: row.item_category,
+              src: row.item_src,
+              w: row.item_w || 160,
+              h: row.item_h || 160,
+              price_usd: Number(row.amount_paid || 0)
+            }
+          }));
+          updateHallMetaUI();
+          return syncedOrdersCache;
+        }
+      }
+      syncedOrdersCache = localOrders;
+      updateHallMetaUI();
+      return syncedOrdersCache;
+    }
+
+    function subscribeToHallOrdersRealtime() {
+      const hallId = getHallKey();
+      if (!sb || !hallId || String(hallId).startsWith("draft")) return;
+      if (realtimeSub) {
+        sb.removeChannel(realtimeSub);
+        realtimeSub = null;
+      }
+      realtimeSub = sb
+        .channel("hall-orders-" + hallId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "shop_orders", filter: `room_id=eq.${hallId}` }, async (payload) => {
+          await syncRoomOrdersFromCloud();
+          if (payload.eventType === "INSERT" && isVerifiedHallOwner() && payload.new?.fulfillment_status === "in_basket") {
+            const alertBox = document.getElementById("owner-gift-alert");
+            document.getElementById("owner-gift-alert-text").textContent =
+              `${payload.new.donor_name || "A visitor"} gifted "${payload.new.item_name}" ($${Number(payload.new.amount_paid || 0).toFixed(2)}) to your Pickup Basket!`;
+            alertBox.classList.remove("hidden");
+          }
+          if (document.getElementById("shop-modal").classList.contains("open")) {
+            renderRegisterBasket();
+          }
+        })
+        .subscribe();
+
+      if (!pollInterval) {
+        pollInterval = setInterval(() => {
+          syncRoomOrdersFromCloud();
+        }, 12000);
+      }
+    }
+
+    function dismissOwnerGiftAlert() {
+      document.getElementById("owner-gift-alert").classList.add("hidden");
+    }
+
     function updateHallMetaUI() {
-      document.getElementById("hall-id-label").textContent = String(getHallKey()).slice(0, 18);
-      document.getElementById("shop-hall-badge").textContent = String(getHallKey()).slice(0, 18);
-      const orders = getHallOrders();
-      const inBasket = orders.filter(o => o.payment_status === "paid" && o.fulfillment_status === "in_basket").length;
+      const ownerMode = isVerifiedHallOwner();
+      document.getElementById("hall-id-label").textContent = ownerMode ? String(getHallKey()).slice(0, 18) : "Hidden";
+      document.getElementById("shop-hall-badge").textContent = ownerMode ? String(getHallKey()).slice(0, 18) : "";
+      document.getElementById("sidebar-credit-label").textContent = `$${ownerCreditBalance.toFixed(2)}`;
+
+      const creditBadge = document.getElementById("shop-credit-badge");
+      if (ownerMode) {
+        creditBadge.textContent = `Store Credit: $${ownerCreditBalance.toFixed(2)}`;
+        creditBadge.classList.remove("hidden");
+      } else {
+        creditBadge.classList.add("hidden");
+      }
+
+      const inBasket = syncedOrdersCache.filter(o => o.payment_status === "paid" && o.fulfillment_status === "in_basket").length;
       document.getElementById("basket-badge").textContent = inBasket;
       document.getElementById("tab-basket-badge").textContent = inBasket;
       document.getElementById("basket-summary-text").innerHTML = inBasket > 0
@@ -2024,7 +2185,7 @@
     }
 
     // =========================================================
-    // CREATOR AUTH, MODERATION CHECK, GUEST LINK & JSON
+    // CREATOR AUTH, REAL OWNERSHIP CHECK, GUEST LINK & JSON
     // =========================================================
     function getCreatorsRoster() {
       return JSON.parse(localStorage.getItem("sanctuary_creators_roster") || "[]");
@@ -2091,6 +2252,7 @@
         currentUser = { email, id: "local_" + email };
         ensureCreatorInRoster(email, getHallKey());
         updateAuthUI();
+        await refreshOwnerCreditBalance();
         closeAuthModal();
         logActivity("creator_login", `Signed in locally as ${email}`);
         setStatus("Signed in as " + email);
@@ -2102,7 +2264,15 @@
           if (error) throw error;
           currentUser = data.user;
           ensureCreatorInRoster(currentUser.email, getHallKey());
+          // If the signed-in user is the true Owner of this room, unlock Studio editing
+          if (isVerifiedHallOwner()) {
+            isVisitorMode = false;
+            document.body.classList.remove("visitor-mode");
+          }
           updateAuthUI();
+          await refreshOwnerCreditBalance();
+          await syncRoomOrdersFromCloud();
+          subscribeToHallOrdersRealtime();
           closeAuthModal();
           logActivity("creator_login", `Signed in as ${currentUser.email}`);
           setStatus("Signed in as " + currentUser.email);
@@ -2111,7 +2281,7 @@
           if (error) throw error;
           ensureCreatorInRoster(email, getHallKey());
           logActivity("creator_signup", `Registered creator ${email}`);
-          msgEl.textContent = "Sign up succeeded! Check email or sign in.";
+          msgEl.textContent = "Registration succeeded! Check email or click Sign In.";
         }
       } catch (err) {
         msgEl.textContent = err.message;
@@ -2122,7 +2292,13 @@
       if (sb) await sb.auth.signOut().catch(() => {});
       logActivity("creator_logout", `Signed out ${currentUser?.email || "creator"}`);
       currentUser = null;
+      ownerCreditBalance = 0;
+      if (sharedRoomId) {
+        isVisitorMode = true;
+        document.body.classList.add("visitor-mode");
+      }
       updateAuthUI();
+      updateHallMetaUI();
       setStatus("Signed out");
     }
 
@@ -2130,23 +2306,27 @@
       const badge = document.getElementById("user-badge");
       const loginBtn = document.getElementById("btn-open-auth");
       const logoutBtn = document.getElementById("btn-logout");
-      if (isVisitorMode) {
-        badge.textContent = "Guest Viewer";
-        return;
-      }
       if (currentUser) {
-        badge.textContent = currentUser.email;
+        badge.textContent = isVerifiedHallOwner() ? `Owner: ${currentUser.email}` : currentUser.email;
         loginBtn.classList.add("hidden");
         logoutBtn.classList.remove("hidden");
       } else {
-        badge.textContent = "Creator Draft";
+        badge.textContent = isVisitorMode ? "Guest Visitor" : "Unregistered Draft";
         loginBtn.classList.remove("hidden");
         logoutBtn.classList.add("hidden");
       }
     }
 
     async function ensureRoomPersisted(copyLink = false) {
+      if (!currentUser) {
+        openAuthModal();
+        document.getElementById("auth-msg").textContent = "Sign in or register as a Hall Owner before creating a shareable Guest Link.";
+        return null;
+      }
+
       state.title = document.getElementById("room-title").value;
+      state.owner_user_id = currentUser.id;
+
       const saveLocal = (reasonMsg) => {
         const localId = state.id || "local-" + Date.now();
         state.id = localId;
@@ -2161,12 +2341,11 @@
         return localId;
       };
 
-      if (!sb) {
+      if (!sb || String(currentUser.id).startsWith("local_")) {
         return saveLocal(copyLink ? "Guest link created & copied!" : "Saved locally");
       }
 
-      const payload = { title: state.title, scene_data: state };
-      if (currentUser?.id && !String(currentUser.id).startsWith("local_")) payload.user_id = currentUser.id;
+      const payload = { title: state.title, scene_data: state, user_id: currentUser.id };
 
       const query = (state.id && !String(state.id).startsWith("local-"))
         ? sb.from("rooms").update(payload).eq("id", state.id).select().single()
@@ -2176,19 +2355,21 @@
       if (error) {
         const isRls403 = error.code === "42501" || /row-level security|permission denied|403/i.test(error.message || "");
         if (isRls403) {
-          return saveLocal("Supabase RLS 403: using local guest link (check rooms RLS policy)");
+          return saveLocal("Supabase RLS 403: using local guest link");
         }
         setStatus("Error: " + error.message);
         return null;
       }
 
       state.id = data.id;
+      state.owner_user_id = data.user_id || currentUser.id;
       localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
       ensureCreatorInRoster(currentUser?.email, data.id);
       const shareUrl = `${window.location.origin}${window.location.pathname}?room=${data.id}`;
       window.history.replaceState({}, "", `?room=${data.id}`);
       if (copyLink) await navigator.clipboard.writeText(shareUrl).catch(() => {});
       updateHallMetaUI();
+      subscribeToHallOrdersRealtime();
       logActivity("guest_link_created", `Published Hall ${data.id} & generated guest link`);
       setStatus(copyLink ? "Guest link created & copied!" : "Hall saved to cloud");
       return data.id;
@@ -2203,20 +2384,31 @@
       const localSaved = localStorage.getItem("sanctuary_room_" + sharedRoomId);
       if (localSaved) {
         state = { ...state, ...JSON.parse(localSaved), id: sharedRoomId };
-        state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
-        applyLoadedState("Guest view loaded");
-        logActivity("guest_entered_hall", `Guest entered Hall ${sharedRoomId}`);
+        if (!isVerifiedHallOwner()) state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
+        applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
+        logActivity("guest_entered_hall", `Entered Hall ${sharedRoomId}`);
         return;
       }
       if (!sb) return;
       setStatus("Loading shared sanctuary...");
       const { data, error } = await sb.from("rooms").select("*").eq("id", sharedRoomId).single();
       if (!error && data) {
-        state = { ...state, ...(data.scene_data || {}), id: data.id, title: data.title || state.title };
-        state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
+        state = {
+          ...state,
+          ...(data.scene_data || {}),
+          id: data.id,
+          owner_user_id: data.user_id || data.scene_data?.owner_user_id || null,
+          title: data.title || state.title
+        };
+        if (isVerifiedHallOwner()) {
+          isVisitorMode = false;
+          document.body.classList.remove("visitor-mode");
+        } else {
+          state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
+        }
         localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
-        applyLoadedState("Guest view loaded");
-        logActivity("guest_entered_hall", `Guest entered Hall ${data.id}`);
+        applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
+        logActivity("guest_entered_hall", `Entered Hall ${data.id}`);
       }
     }
 
@@ -2254,112 +2446,58 @@
     }
 
     // =========================================================
-    // SHOP SCREENING, PER-ITEM HANDYPAY SAME-TAB REDIRECT & BASKET
+    // SHOP ACCESS (LOCKED TO AUTHENTICATED OWNER VS GUEST), CREDITS & ACCOUNTING
     // =========================================================
-    function getAllOrders() {
-      return JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
-    }
-
-    function saveAllOrders(orders) {
-      localStorage.setItem("sanctuary_shop_orders", JSON.stringify(orders));
-    }
-
-    function getHallOrders() {
-      const key = getHallKey();
-      return getAllOrders().filter(o => o.hall_key === key);
-    }
-
     async function openShopEntryModal(targetTab = "catalog") {
       if (!getGlobalSettings().allowGifting) {
         return setStatus("Shop & gifting are temporarily paused by Site Admin.");
       }
-      if (!isVisitorMode && !state.id) {
-        await ensureRoomPersisted(false);
-      }
-      pendingShopTabAfterRole = targetTab;
-      document.getElementById("shop-role-msg").textContent = "";
-      document.getElementById("hint-hall-id").textContent = getHallKey();
-      document.getElementById("verify-hall-id-inp").value = isVisitorMode ? "" : getHallKey();
+      await syncRoomOrdersFromCloud();
 
-      const defaultRole = isVisitorMode ? "guest" : (shopSession.role === "owner" ? "owner" : "guest");
-      document.querySelectorAll('input[name="shop-role-choice"]').forEach(r => {
-        r.checked = (r.value === defaultRole);
-      });
-      toggleOwnerVerifyBox();
-      document.getElementById("shop-role-modal").classList.add("open");
+      // Authenticated Hall Owner gets delivery choice modal; Guests enter straight into Guest Gift Shop
+      if (isVerifiedHallOwner()) {
+        await refreshOwnerCreditBalance();
+        pendingShopTabAfterOwnerPref = targetTab;
+        document.getElementById("verified-owner-email").textContent = currentUser.email;
+        document.getElementById("owner-pref-modal").classList.add("open");
+      } else {
+        shopSession = { role: "guest", ownerDelivery: "basket" };
+        openShopDirect(targetTab);
+      }
     }
 
-    function closeShopRoleModal() {
-      document.getElementById("shop-role-modal").classList.remove("open");
+    function closeOwnerPrefModal() {
+      document.getElementById("owner-pref-modal").classList.remove("open");
     }
 
-    function toggleOwnerVerifyBox() {
-      const role = document.querySelector('input[name="shop-role-choice"]:checked')?.value || "guest";
-      document.getElementById("owner-verify-box").classList.toggle("hidden", role !== "owner");
-      document.getElementById("shop-role-msg").textContent = "";
-    }
-
-    function fillCurrentHallId() {
-      document.getElementById("verify-hall-id-inp").value = getHallKey();
-    }
-
-    async function verifyHallIdExists(candidateId) {
-      const clean = String(candidateId || "").trim();
-      if (!clean) return false;
-      if (clean === String(state.id || "") || localStorage.getItem("sanctuary_room_" + clean)) {
-        return true;
-      }
-      if (sb) {
-        const { data, error } = await sb.from("rooms").select("id").eq("id", clean).maybeSingle();
-        if (!error && data?.id) return true;
-      }
-      return false;
-    }
-
-    async function submitShopRoleScreening() {
-      const role = document.querySelector('input[name="shop-role-choice"]:checked')?.value || "guest";
-      const msgEl = document.getElementById("shop-role-msg");
-
-      if (role === "guest") {
-        shopSession = { role: "guest", verifiedHallId: getHallKey(), ownerDelivery: "basket" };
-        closeShopRoleModal();
-        openShopDirect(pendingShopTabAfterRole);
-        return;
-      }
-
-      const enteredHallId = document.getElementById("verify-hall-id-inp").value.trim();
-      if (!enteredHallId) {
-        msgEl.textContent = "Please enter your Hall ID to verify ownership.";
-        return;
-      }
-      msgEl.textContent = "Verifying Hall ID...";
-      const ok = await verifyHallIdExists(enteredHallId);
-      if (!ok) {
-        msgEl.textContent = "Hall ID not found. Check your Hall ID or enter as a Guest.";
-        return;
-      }
-
+    function confirmOwnerShopEntry() {
       const ownerDelivery = document.querySelector('input[name="owner-delivery-mode"]:checked')?.value || "auto_place";
-      shopSession = { role: "owner", verifiedHallId: enteredHallId, ownerDelivery };
-      logActivity("owner_shop_verified", `Verified Owner for Hall ${enteredHallId} (${ownerDelivery})`);
-      closeShopRoleModal();
-      openShopDirect(pendingShopTabAfterRole);
+      shopSession = { role: "owner", ownerDelivery };
+      closeOwnerPrefModal();
+      openShopDirect(pendingShopTabAfterOwnerPref);
     }
 
     function openShopDirect(tab = "catalog") {
-      const isOwnerVerified = shopSession.role === "owner";
+      const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       document.getElementById("shop-session-badge").textContent = isOwnerVerified
         ? `Verified Owner (${shopSession.ownerDelivery === "auto_place" ? "Auto-Place" : "Basket"})`
-        : "Guest (Goes to Basket)";
+        : "Guest Visitor (Gifts go to Owner Basket)";
       document.getElementById("shop-subtitle").textContent = isOwnerVerified
-        ? `Verified Hall Owner for ${shopSession.verifiedHallId}. Chosen delivery: ${shopSession.ownerDelivery === "auto_place" ? "Auto-Place in Hall" : "Send to Creator Pickup Basket"}.`
-        : "Guest Mode: Purchased gifts are placed into the Creator's Pickup Basket—never auto-placed onto the 3D display.";
-      document.getElementById("shop-tab-exchanges").style.display = (isVisitorMode && !isOwnerVerified) ? "none" : "inline-block";
+        ? `Authenticated Hall Owner (${currentUser.email}). You can place basket gifts, convert duplicate gifts to Store Credit, or pay with Credit.`
+        : "Guest Gifting Mode: Your tribute emblem is delivered directly to the Hall Owner's Pickup Basket.";
+
+      document.getElementById("guest-owner-login-btn").classList.toggle("hidden", isOwnerVerified);
+      document.getElementById("shop-tab-exchanges").style.display = isOwnerVerified ? "inline-block" : "none";
+      document.getElementById("shop-tab-accounting").style.display = isOwnerVerified ? "inline-block" : "none";
+
       updateHallMetaUI();
       renderCatalog();
       renderRegisterBasket();
       renderWishlist();
-      renderExchanges();
+      if (isOwnerVerified) {
+        renderExchanges();
+        renderAccountingDashboard("shop");
+      }
       switchShopTab(tab);
       document.getElementById("shop-modal").classList.add("open");
     }
@@ -2371,12 +2509,14 @@
 
     function switchShopTab(tab) {
       document.querySelectorAll(".shop-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-      ["catalog", "register", "wishlist", "exchanges"].forEach(p => {
+      ["catalog", "register", "wishlist", "exchanges", "accounting"].forEach(p => {
         document.getElementById("shop-pane-" + p).classList.toggle("hidden", p !== tab);
       });
+      if (tab === "accounting") renderAccountingDashboard("shop");
     }
 
     function openItemPreviewModal(item) {
+      const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       document.getElementById("prev-cat-tier").textContent = `${item.category} • ${item.tier} • $${Number(item.price_usd).toFixed(2)} USD`;
       document.getElementById("prev-name").textContent = item.name;
       const img = document.getElementById("prev-img");
@@ -2384,14 +2524,28 @@
       img.style.transform = "scale(1)";
       document.getElementById("prev-dims").textContent = `Default Size: ${item.w || 160} × ${item.h || 160} px`;
       document.getElementById("prev-desc").textContent = item.description || "Commemorative 3D sanctuary emblem crafted for placement in Memorial Halls.";
+
       const buyBtn = document.getElementById("prev-buy-btn");
-      buyBtn.textContent = shopSession.role === "owner"
-        ? `Proceed to HandyPay ($${Number(item.price_usd).toFixed(2)})`
+      buyBtn.textContent = isOwnerVerified
+        ? `Pay with HandyPay ($${Number(item.price_usd).toFixed(2)})`
         : `Gift This Emblem via HandyPay ($${Number(item.price_usd).toFixed(2)})`;
       buyBtn.onclick = () => {
         closeItemPreviewModal();
         startHandyPayCheckout(item, null);
       };
+
+      const creditBtn = document.getElementById("prev-credit-btn");
+      if (isOwnerVerified && ownerCreditBalance >= Number(item.price_usd)) {
+        creditBtn.classList.remove("hidden");
+        creditBtn.textContent = `Use Credit ($${Number(item.price_usd).toFixed(2)})`;
+        creditBtn.onclick = () => {
+          closeItemPreviewModal();
+          purchaseWithStoreCredit(item);
+        };
+      } else {
+        creditBtn.classList.add("hidden");
+      }
+
       document.getElementById("item-preview-modal").classList.add("open");
     }
 
@@ -2407,8 +2561,10 @@
       const filter = document.getElementById("shop-cat-filter").value;
       const grid = document.getElementById("catalog-grid");
       grid.innerHTML = "";
-      const isOwnerVerified = shopSession.role === "owner";
+      const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
+
       getShopCatalog().filter(c => filter === "ALL" || c.category === filter).forEach(item => {
+        const canUseCredit = isOwnerVerified && ownerCreditBalance >= Number(item.price_usd);
         const card = document.createElement("div");
         card.className = "catalog-card";
         card.innerHTML = `
@@ -2424,20 +2580,90 @@
             <div class="font-bold text-slate-100 text-xs">${escapeHtml(item.name)}</div>
             <p class="text-[11px] text-slate-400 line-clamp-2 mt-0.5">${escapeHtml(item.description || "Commemorative sanctuary emblem.")}</p>
           </div>
-          <div class="flex gap-1.5 pt-1">
-            <button type="button" class="inspect-btn px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700">Details</button>
-            <button type="button" class="buy-btn flex-1 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
-              ${isOwnerVerified
-                ? (shopSession.ownerDelivery === "auto_place" ? `Buy & Place $${item.price_usd.toFixed(2)}` : `Buy to Basket $${item.price_usd.toFixed(2)}`)
-                : `Gift $${item.price_usd.toFixed(2)}`}
-            </button>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex gap-1.5">
+              <button type="button" class="inspect-btn px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700">Details</button>
+              <button type="button" class="buy-btn flex-1 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
+                ${isOwnerVerified
+                  ? (shopSession.ownerDelivery === "auto_place" ? `Buy & Place $${item.price_usd.toFixed(2)}` : `Buy to Basket $${item.price_usd.toFixed(2)}`)
+                  : `Gift $${item.price_usd.toFixed(2)}`}
+              </button>
+            </div>
+            ${canUseCredit ? `<button type="button" class="credit-buy-btn w-full py-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded text-[11px]">★ Pay with Store Credit ($${item.price_usd.toFixed(2)})</button>` : ""}
           </div>
         `;
         card.querySelector(".preview-trigger").onclick = () => openItemPreviewModal(item);
         card.querySelector(".inspect-btn").onclick = () => openItemPreviewModal(item);
         card.querySelector(".buy-btn").onclick = () => startHandyPayCheckout(item, null);
+        if (canUseCredit) {
+          card.querySelector(".credit-buy-btn").onclick = () => purchaseWithStoreCredit(item);
+        }
         grid.appendChild(card);
       });
+    }
+
+    async function purchaseWithStoreCredit(item) {
+      if (!isVerifiedHallOwner()) return;
+      const donorName = document.getElementById("donor-name-inp").value.trim() || "Hall Owner";
+      const note = document.getElementById("donor-note-inp").value.trim();
+      const fulfillment = shopSession.ownerDelivery === "auto_place" ? "placed" : "in_basket";
+      const price = Number(item.price_usd);
+
+      if (ownerCreditBalance < price) {
+        return setStatus("Insufficient store credit balance.");
+      }
+
+      if (sb && !String(currentUser.id).startsWith("local_")) {
+        const { error } = await sb.rpc("redeem_credit_for_item", {
+          p_room_id: getHallKey(),
+          p_item_id: item.id,
+          p_item_sku: item.sku || item.id,
+          p_item_name: item.name,
+          p_item_category: item.category,
+          p_item_src: item.src,
+          p_item_w: item.w || 160,
+          p_item_h: item.h || 160,
+          p_price: price,
+          p_donor_name: donorName,
+          p_note: note,
+          p_fulfillment: fulfillment
+        });
+        if (error) {
+          return setStatus("Credit error: " + error.message);
+        }
+        await refreshOwnerCreditBalance();
+        await syncRoomOrdersFromCloud();
+      } else {
+        const wallets = JSON.parse(localStorage.getItem("sanctuary_local_wallets") || "{}");
+        wallets[currentUser.email] = Math.max(0, ownerCreditBalance - price);
+        localStorage.setItem("sanctuary_local_wallets", JSON.stringify(wallets));
+        ownerCreditBalance = wallets[currentUser.email];
+        await recordOrderAndLedger({
+          room_id: getHallKey(),
+          owner_user_id: state.owner_user_id || currentUser.id,
+          buyer_role: "owner",
+          donorName,
+          payerEmail: currentUser.email,
+          note,
+          item,
+          amountPaid: price,
+          paymentMethod: "store_credit",
+          fulfillmentStatus: fulfillment,
+          txType: "CREDIT_REDEEM"
+        });
+      }
+
+      if (fulfillment === "placed") {
+        placeCatalogEmblemInWorld(item, donorName, note);
+        closeShopModal();
+        setStatus(`Placed "${item.name}" using Store Credit!`);
+      } else {
+        renderCatalog();
+        renderRegisterBasket();
+        switchShopTab("register");
+        setStatus(`Added "${item.name}" to Pickup Basket using Store Credit!`);
+      }
+      logActivity("credit_redeemed", `${currentUser.email} redeemed $${price.toFixed(2)} Store Credit for "${item.name}"`);
     }
 
     function buildHandyPayRedirectUrl(baseUrl, { item, donorName, note, amountDue, isOwnerVerified, destinationMode }) {
@@ -2460,21 +2686,21 @@
     }
 
     function startHandyPayCheckout(item, exchangeFrom) {
-      const isOwnerVerified = shopSession.role === "owner";
-      const defaultSender = isOwnerVerified ? "Verified Hall Owner" : "Guest";
+      const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
+      const defaultSender = isOwnerVerified ? "Verified Hall Owner" : "Guest Visitor";
       const donorName = document.getElementById("donor-name-inp").value.trim() || defaultSender;
       const note = document.getElementById("donor-note-inp").value.trim();
       const oldPaid = exchangeFrom ? Number(exchangeFrom.amount_paid || 0) : 0;
       const amountDue = exchangeFrom ? Math.max(0, Number((item.price_usd - oldPaid).toFixed(2))) : Number(item.price_usd);
       const destinationMode = isOwnerVerified ? shopSession.ownerDelivery : "basket";
 
-      // Prefer the item's own HandyPay Payment Link; fall back to Global Settings HandyPay URL
       const itemLink = (item.handypay_url || "").trim();
       const fallbackLink = (getGlobalSettings().handyPayUrl || "").trim();
       const targetBaseUrl = itemLink || fallbackLink;
 
       pendingCheckout = {
         hall_key: getHallKey(),
+        owner_user_id: state.owner_user_id || null,
         item,
         donorName,
         note,
@@ -2493,16 +2719,13 @@
         showPendingHandyPayBanner(pendingCheckout);
         logActivity("handypay_same_tab_redirect", `Redirecting to HandyPay for "${item.name}" ($${amountDue.toFixed(2)})`);
         setStatus(`Redirecting to HandyPay for ${item.name}...`);
-        // Same-tab redirect so browser Back button & return banner bring user right back
         window.location.href = launchUrl;
         return;
       }
 
-      // Fallback modal when no live/test HandyPay URL has been pasted into Site Admin yet
       document.getElementById("hp-summary").innerHTML = `
-        <div><strong>Hall:</strong> ${escapeHtml(getHallKey())}</div>
-        <div><strong>Buyer Status:</strong> ${isOwnerVerified ? "Verified Hall Owner" : "Guest"}</div>
-        <div><strong>Destination:</strong> ${destinationMode === "auto_place" ? "Auto-Place in Hall" : "Creator Pickup Basket"}</div>
+        <div><strong>Buyer Status:</strong> ${isOwnerVerified ? "Verified Hall Owner" : "Guest Visitor"}</div>
+        <div><strong>Destination:</strong> ${destinationMode === "auto_place" ? "Auto-Place in Hall" : "Owner Pickup Basket"}</div>
         <div><strong>Emblem:</strong> ${escapeHtml(item.name)}</div>
         <div><strong>From:</strong> ${escapeHtml(donorName)}</div>
         ${note ? `<div><strong>Note:</strong> "${escapeHtml(note)}"</div>` : ""}
@@ -2532,13 +2755,13 @@
       document.getElementById("handypay-return-banner").classList.add("hidden");
     }
 
-    function finalizeReturnedHandyPayOrder() {
+    async function finalizeReturnedHandyPayOrder() {
       const raw = localStorage.getItem(PENDING_HP_STORAGE_KEY);
       if (!raw) return;
       pendingCheckout = JSON.parse(raw);
       localStorage.removeItem(PENDING_HP_STORAGE_KEY);
       document.getElementById("handypay-return-banner").classList.add("hidden");
-      completeOrderRecord(pendingCheckout, "HandyPay Hosted Link", "");
+      await completeOrderRecord(pendingCheckout, "HandyPay Hosted Link", "");
     }
 
     function closeHandyPayModal() {
@@ -2562,45 +2785,129 @@
       });
     }
 
-    function confirmHandyPayPayment() {
+    async function confirmHandyPayPayment() {
       if (!pendingCheckout) return;
       const channel = document.getElementById("hp-channel-sel").value;
       const payerEmail = document.getElementById("hp-payer-email-inp").value.trim();
       const checkout = pendingCheckout;
       closeHandyPayModal();
-      completeOrderRecord(checkout, channel, payerEmail);
+      await completeOrderRecord(checkout, channel, payerEmail);
     }
 
-    function completeOrderRecord(checkout, channel, payerEmail) {
-      const { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode } = checkout;
-      const orders = getAllOrders();
+    async function recordOrderAndLedger({
+      room_id, owner_user_id, buyer_role, donorName, payerEmail, note, item, amountPaid, paymentMethod, fulfillmentStatus, txType
+    }) {
+      const ref = "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      let insertedOrderId = "ord_" + Date.now();
 
-      if (exchangeFrom) {
-        const idx = orders.findIndex(o => o.id === exchangeFrom.id);
-        if (idx >= 0) orders[idx].payment_status = "exchanged";
+      if (sb && room_id && !String(room_id).startsWith("draft")) {
+        const { data: ordRow, error: ordErr } = await sb
+          .from("shop_orders")
+          .insert({
+            room_id,
+            owner_user_id: owner_user_id || null,
+            buyer_user_id: currentUser?.id && !String(currentUser.id).startsWith("local_") ? currentUser.id : null,
+            buyer_role,
+            donor_name: donorName,
+            payer_email: payerEmail || null,
+            dedication_note: note || null,
+            item_id: item.id,
+            item_sku: item.sku || item.id,
+            item_name: item.name,
+            item_category: item.category || "General",
+            item_src: item.src,
+            item_w: item.w || 160,
+            item_h: item.h || 160,
+            amount_paid: amountPaid,
+            payment_method: paymentMethod,
+            handypay_ref: ref,
+            payment_status: "paid",
+            fulfillment_status: fulfillmentStatus
+          })
+          .select()
+          .single();
+
+        if (!ordErr && ordRow) {
+          insertedOrderId = ordRow.id;
+          await sb.from("shop_ledger").insert({
+            order_id: ordRow.id,
+            room_id,
+            owner_user_id: owner_user_id || null,
+            tx_type: txType,
+            item_name: item.name,
+            item_category: item.category || "General",
+            quantity: 1,
+            gross_amount: amountPaid,
+            net_amount: txType === "SALE" ? amountPaid : 0
+          });
+        }
       }
 
-      const goesToBasket = !isOwnerVerified || destinationMode === "basket";
-      const newOrder = {
-        id: "ord_" + Date.now(),
-        hall_key: checkout.hall_key || getHallKey(),
-        buyer_role: isOwnerVerified ? "owner" : "guest",
+      // Mirror locally for offline/draft fallback & instant accounting
+      const localOrders = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+      localOrders.unshift({
+        id: insertedOrderId,
+        room_id,
+        hall_key: room_id,
+        owner_user_id,
+        buyer_role,
         donor_name: donorName,
         payer_email: payerEmail,
-        payment_channel: channel,
         dedication_note: note,
         item,
-        amount_paid: amountDue,
-        handypay_ref: "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
+        amount_paid: amountPaid,
+        payment_method: paymentMethod,
+        handypay_ref: ref,
         payment_status: "paid",
-        fulfillment_status: goesToBasket ? "in_basket" : "placed",
+        fulfillment_status: fulfillmentStatus,
         created_at: new Date().toISOString()
-      };
-      orders.unshift(newOrder);
-      saveAllOrders(orders);
+      });
+      localStorage.setItem("sanctuary_shop_orders", JSON.stringify(localOrders));
+
+      const localLedger = JSON.parse(localStorage.getItem("sanctuary_shop_ledger") || "[]");
+      localLedger.unshift({
+        id: "led_" + Date.now(),
+        order_id: insertedOrderId,
+        room_id,
+        owner_user_id,
+        tx_type: txType,
+        item_name: item.name,
+        item_category: item.category || "General",
+        quantity: 1,
+        gross_amount: amountPaid,
+        net_amount: txType === "SALE" ? amountPaid : 0,
+        created_at: new Date().toISOString()
+      });
+      localStorage.setItem("sanctuary_shop_ledger", JSON.stringify(localLedger));
+
+      await syncRoomOrdersFromCloud();
+    }
+
+    async function completeOrderRecord(checkout, channel, payerEmail) {
+      const { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode } = checkout;
+      const room_id = checkout.hall_key || getHallKey();
+      const goesToBasket = !isOwnerVerified || destinationMode === "basket";
+
+      if (exchangeFrom && sb) {
+        await sb.from("shop_orders").update({ payment_status: "exchanged" }).eq("id", exchangeFrom.id);
+      }
+
+      await recordOrderAndLedger({
+        room_id,
+        owner_user_id: checkout.owner_user_id || state.owner_user_id || null,
+        buyer_role: isOwnerVerified ? "owner" : "guest",
+        donorName,
+        payerEmail,
+        note,
+        item,
+        amountPaid: amountDue,
+        paymentMethod: "handypay",
+        fulfillmentStatus: goesToBasket ? "in_basket" : "placed",
+        txType: "SALE"
+      });
       exchangeSourceOrder = null;
 
-      if (!goesToBasket && !isVisitorMode) {
+      if (!goesToBasket && isOwnerVerified) {
         placeCatalogEmblemInWorld(item, donorName, note);
         closeShopModal();
         logActivity("owner_purchase_placed", `${donorName} bought & auto-placed "${item.name}" ($${amountDue.toFixed(2)}) via ${channel}`);
@@ -2609,27 +2916,74 @@
         updateHallMetaUI();
         renderRegisterBasket();
         openShopDirect("register");
-        logActivity(isOwnerVerified ? "owner_purchase_basket" : "guest_gift_basket", `${donorName} sent "${item.name}" ($${amountDue.toFixed(2)}) to Pickup Basket via ${channel}`);
-        setStatus(`Sent "${item.name}" to Creator Pickup Basket`);
+        logActivity(isOwnerVerified ? "owner_purchase_basket" : "guest_gift_basket", `${donorName} sent "${item.name}" ($${amountDue.toFixed(2)}) to Owner Pickup Basket via ${channel}`);
+        setStatus(`Sent "${item.name}" to Owner's Pickup Basket`);
       }
+    }
+
+    async function convertGiftToOwnerCredit(order) {
+      if (!isVerifiedHallOwner()) return;
+      const amount = Number(order.amount_paid || 0);
+      if (!confirm(`Convert "${order.item.name}" into $${amount.toFixed(2)} Store Credit on your account?`)) return;
+
+      if (sb && !String(currentUser.id).startsWith("local_")) {
+        const { error } = await sb.rpc("convert_gift_to_credit", { p_order_id: order.id });
+        if (error) {
+          return setStatus("Credit conversion failed: " + error.message);
+        }
+        await refreshOwnerCreditBalance();
+        await syncRoomOrdersFromCloud();
+      } else {
+        const wallets = JSON.parse(localStorage.getItem("sanctuary_local_wallets") || "{}");
+        wallets[currentUser.email] = Number(wallets[currentUser.email] || 0) + amount;
+        localStorage.setItem("sanctuary_local_wallets", JSON.stringify(wallets));
+        ownerCreditBalance = wallets[currentUser.email];
+
+        const localOrders = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+        const found = localOrders.find(x => x.id === order.id);
+        if (found) found.fulfillment_status = "credited";
+        localStorage.setItem("sanctuary_shop_orders", JSON.stringify(localOrders));
+
+        const localLedger = JSON.parse(localStorage.getItem("sanctuary_shop_ledger") || "[]");
+        localLedger.unshift({
+          id: "led_" + Date.now(),
+          order_id: order.id,
+          room_id: getHallKey(),
+          owner_user_id: currentUser.id,
+          tx_type: "CREDIT_CONVERSION",
+          item_name: order.item.name,
+          item_category: order.item.category || "General",
+          quantity: 1,
+          gross_amount: amount,
+          net_amount: 0,
+          created_at: new Date().toISOString()
+        });
+        localStorage.setItem("sanctuary_shop_ledger", JSON.stringify(localLedger));
+        await syncRoomOrdersFromCloud();
+      }
+
+      updateHallMetaUI();
+      renderRegisterBasket();
+      logActivity("gift_converted_to_credit", `Converted "${order.item.name}" into $${amount.toFixed(2)} Store Credit`);
+      setStatus(`Credited $${amount.toFixed(2)} to your Owner Wallet!`);
     }
 
     function renderRegisterBasket() {
       const list = document.getElementById("register-list");
       list.innerHTML = "";
-      const canPlaceInHall = !isVisitorMode || shopSession.role === "owner";
+      const canPlaceInHall = isVerifiedHallOwner();
       document.getElementById("register-info-banner").innerHTML = canPlaceInHall
-        ? `Creator / Owner Pickup Basket for Hall <strong class="text-sky-300">${getHallKey()}</strong>. Click <strong>Pick Up &amp; Place in Hall</strong> to place any gifted item onto your 3D display.`
-        : `Guest gifts land in the <strong class="text-amber-300">Creator's Pickup Basket</strong>. Only the Hall Owner in Studio mode can place basket gifts onto the 3D canvas.`;
+        ? `Authenticated Hall Owner Pickup Basket. You can <strong>Pick Up &amp; Place in Hall</strong> or <strong>Convert to Store Credit ($${ownerCreditBalance.toFixed(2)} available)</strong>.`
+        : `Guest gifts are delivered securely to the <strong class="text-amber-300">Hall Owner's Pickup Basket</strong>. Only the signed-in Hall Owner can place items onto the 3D display.`;
 
-      const orders = getHallOrders().filter(o => o.payment_status !== "exchanged");
+      const orders = syncedOrdersCache.filter(o => o.payment_status !== "exchanged");
       if (!orders.length) {
         list.innerHTML = `<div class="text-slate-400">No items in the Hall Register or Pickup Basket yet.</div>`;
         return;
       }
       orders.forEach(o => {
         const row = document.createElement("div");
-        row.className = "flex items-center justify-between bg-slate-900 border border-slate-800 rounded p-2.5 gap-2";
+        row.className = "flex items-center justify-between bg-slate-900 border border-slate-800 rounded p-2.5 gap-2 flex-wrap";
         const isInBasket = o.fulfillment_status === "in_basket";
         row.innerHTML = `
           <div class="flex items-center gap-2.5">
@@ -2639,32 +2993,202 @@
               <div class="text-[11px] text-slate-400">From ${escapeHtml(o.donor_name)} (${escapeHtml(o.buyer_role)}) ${o.dedication_note ? `• "${escapeHtml(o.dedication_note)}"` : ""}</div>
             </div>
           </div>
-          <div class="action-slot"></div>
+          <div class="action-slot flex items-center gap-1.5"></div>
         `;
         const slot = row.querySelector(".action-slot");
         if (isInBasket && canPlaceInHall) {
-          const btn = document.createElement("button");
-          btn.className = "px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px]";
-          btn.textContent = "Pick Up & Place in Hall";
-          btn.onclick = () => {
-            const all = getAllOrders();
-            const found = all.find(x => x.id === o.id);
+          const placeBtn = document.createElement("button");
+          placeBtn.className = "px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px]";
+          placeBtn.textContent = "Pick Up & Place";
+          placeBtn.onclick = async () => {
+            if (sb && !String(o.id).startsWith("ord_")) {
+              await sb.from("shop_orders").update({ fulfillment_status: "placed" }).eq("id", o.id);
+            }
+            const localOrders = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+            const found = localOrders.find(x => x.id === o.id);
             if (found) found.fulfillment_status = "placed";
-            saveAllOrders(all);
+            localStorage.setItem("sanctuary_shop_orders", JSON.stringify(localOrders));
+
             placeCatalogEmblemInWorld(o.item, o.donor_name, o.dedication_note);
-            updateHallMetaUI();
+            await syncRoomOrdersFromCloud();
             logActivity("gift_picked_up", `Picked up "${o.item.name}" from ${o.donor_name} & placed in Hall`);
             closeShopModal();
           };
-          slot.appendChild(btn);
+
+          const creditBtn = document.createElement("button");
+          creditBtn.className = "px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded text-[11px]";
+          creditBtn.textContent = `Convert to $${Number(o.amount_paid).toFixed(2)} Credit`;
+          creditBtn.onclick = () => convertGiftToOwnerCredit(o);
+
+          slot.append(placeBtn, creditBtn);
         } else {
           const tag = document.createElement("span");
           tag.className = "px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]";
-          tag.textContent = isInBasket ? "In Creator Pickup Basket" : "Placed in Hall";
+          tag.textContent = o.fulfillment_status === "credited"
+            ? "Converted to Store Credit"
+            : (isInBasket ? "In Owner Pickup Basket" : "Placed in Hall");
           slot.appendChild(tag);
         }
         list.appendChild(row);
       });
+    }
+
+    // =========================================================
+    // SHOP ACCOUNTING & ITEM FREQUENCY DASHBOARD + CSV EXPORT
+    // =========================================================
+    async function loadAccountingEntries(scope = "hall") {
+      const hallId = getHallKey();
+      let entries = JSON.parse(localStorage.getItem("sanctuary_shop_ledger") || "[]");
+
+      if (sb) {
+        let q = sb.from("shop_ledger").select("*").order("created_at", { ascending: false });
+        if (scope === "hall" && hallId && !String(hallId).startsWith("draft")) {
+          q = q.eq("room_id", hallId);
+        }
+        const { data, error } = await q;
+        if (!error && Array.isArray(data) && data.length) {
+          entries = data;
+        } else if (scope === "hall") {
+          entries = entries.filter(e => e.room_id === hallId);
+        }
+      } else if (scope === "hall") {
+        entries = entries.filter(e => e.room_id === hallId);
+      }
+
+      syncedLedgerCache = entries;
+      return entries;
+    }
+
+    function formatPeriodBucket(isoStr, period) {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "Unknown";
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      if (period === "daily") return `${yyyy}-${mm}-${dd}`;
+      if (period === "monthly") return `${yyyy}-${mm}`;
+      if (period === "annual") return `${yyyy}`;
+      return "All-Time";
+    }
+
+    async function renderAccountingDashboard(target) {
+      const isGlobal = target === "admin";
+      const period = document.getElementById(isGlobal ? "admin-acct-period-sel" : "acct-period-sel").value;
+      const cardsEl = document.getElementById(isGlobal ? "admin-acct-cards" : "shop-acct-cards");
+      const periodsEl = document.getElementById(isGlobal ? "admin-acct-periods" : "shop-acct-periods");
+      const freqEl = document.getElementById(isGlobal ? "admin-acct-freq" : "shop-acct-freq");
+
+      const entries = await loadAccountingEntries(isGlobal ? "global" : "hall");
+
+      let grossSales = 0, refundsTotal = 0, creditConversions = 0, creditRedeemed = 0;
+      const periodMap = new Map();
+      const itemFreqMap = new Map();
+
+      entries.forEach(e => {
+        const amt = Number(e.gross_amount || 0);
+        const qty = Number(e.quantity || 1);
+        const bucket = formatPeriodBucket(e.created_at, period);
+        if (!periodMap.has(bucket)) {
+          periodMap.set(bucket, { sales: 0, refunds: 0, credits: 0, net: 0, count: 0 });
+        }
+        const pRow = periodMap.get(bucket);
+
+        if (e.tx_type === "SALE") {
+          grossSales += amt;
+          pRow.sales += amt;
+          pRow.net += amt;
+          pRow.count += qty;
+          const prevItem = itemFreqMap.get(e.item_name) || { qty: 0, revenue: 0 };
+          itemFreqMap.set(e.item_name, { qty: prevItem.qty + qty, revenue: prevItem.revenue + amt });
+        } else if (e.tx_type === "REFUND") {
+          refundsTotal += amt;
+          pRow.refunds += amt;
+          pRow.net -= amt;
+        } else if (e.tx_type === "CREDIT_CONVERSION") {
+          creditConversions += amt;
+          pRow.credits += amt;
+        } else if (e.tx_type === "CREDIT_REDEEM") {
+          creditRedeemed += amt;
+          const prevItem = itemFreqMap.get(e.item_name) || { qty: 0, revenue: 0 };
+          itemFreqMap.set(e.item_name, { qty: prevItem.qty + qty, revenue: prevItem.revenue });
+        }
+      });
+
+      const netBalance = grossSales - refundsTotal;
+      cardsEl.innerHTML = `
+        <div class="bg-slate-900 border border-slate-800 rounded p-2.5">
+          <div class="text-slate-400 text-[11px]">Gross HandyPay Sales</div>
+          <div class="text-base font-bold text-emerald-300">$${grossSales.toFixed(2)}</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded p-2.5">
+          <div class="text-slate-400 text-[11px]">Refunds Issued</div>
+          <div class="text-base font-bold text-rose-400">-$${refundsTotal.toFixed(2)}</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded p-2.5">
+          <div class="text-slate-400 text-[11px]">Store Credit Converted / Used</div>
+          <div class="text-base font-bold text-amber-300">$${creditConversions.toFixed(2)} / $${creditRedeemed.toFixed(2)}</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded p-2.5">
+          <div class="text-slate-400 text-[11px]">Net Cash Balance</div>
+          <div class="text-base font-bold text-sky-300">$${netBalance.toFixed(2)}</div>
+        </div>
+      `;
+
+      if (!periodMap.size) {
+        periodsEl.innerHTML = `<div class="text-slate-400">No financial transactions recorded yet.</div>`;
+      } else {
+        periodsEl.innerHTML = Array.from(periodMap.entries()).map(([label, v]) => `
+          <div class="bg-slate-950 border border-slate-800 rounded p-2 flex justify-between items-center">
+            <div>
+              <div class="font-bold text-slate-200">${escapeHtml(label)} <span class="text-slate-500 font-normal">(${v.count} sold)</span></div>
+              <div class="text-[11px] text-slate-400">Sales: $${v.sales.toFixed(2)} • Refunds: $${v.refunds.toFixed(2)} • Credits: $${v.credits.toFixed(2)}</div>
+            </div>
+            <div class="font-mono font-bold text-emerald-300">$${v.net.toFixed(2)}</div>
+          </div>
+        `).join("");
+      }
+
+      const sortedItems = Array.from(itemFreqMap.entries()).sort((a, b) => b[1].qty - a[1].qty);
+      if (!sortedItems.length) {
+        freqEl.innerHTML = `<div class="text-slate-400">No item sales yet to chart popularity.</div>`;
+      } else {
+        const maxQty = Math.max(1, ...sortedItems.map(([, v]) => v.qty));
+        freqEl.innerHTML = sortedItems.map(([name, v]) => {
+          const pct = Math.round((v.qty / maxQty) * 100);
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="font-semibold text-slate-200">${escapeHtml(name)}</span>
+                <span class="text-amber-300">${v.qty} sold ($${v.revenue.toFixed(2)})</span>
+              </div>
+              <div class="w-full h-2 bg-slate-950 rounded overflow-hidden">
+                <div class="h-full bg-amber-500" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    async function exportAccountingCSV(scope) {
+      const entries = await loadAccountingEntries(scope);
+      const headers = ["Date", "Hall ID", "Transaction Type", "Item Name", "Category", "Quantity", "Gross USD", "Net Cash USD"];
+      const rows = entries.map(e => [
+        new Date(e.created_at).toISOString(),
+        e.room_id || "",
+        e.tx_type || "",
+        `"${String(e.item_name || "").replace(/"/g, '""')}"`,
+        `"${String(e.item_category || "").replace(/"/g, '""')}"`,
+        e.quantity || 1,
+        Number(e.gross_amount || 0).toFixed(2),
+        Number(e.net_amount || 0).toFixed(2)
+      ]);
+      const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `sanctuary_balance_sheet_${scope}_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
     }
 
     function getWishlist() {
@@ -2715,7 +3239,7 @@
       const sel = document.getElementById("refund-order-sel");
       box.innerHTML = "";
       sel.innerHTML = "";
-      const eligible = getHallOrders().filter(o => o.payment_status === "paid");
+      const eligible = syncedOrdersCache.filter(o => o.payment_status === "paid");
       if (!eligible.length) {
         box.innerHTML = `<div class="text-slate-400">No eligible paid orders in this Hall.</div>`;
         sel.innerHTML = `<option value="">None</option>`;
@@ -2732,7 +3256,7 @@
         const isSwapping = exchangeSourceOrder?.id === o.id;
         row.innerHTML = `
           <div class="flex justify-between items-center">
-            <div><strong>${escapeHtml(o.item.name)}</strong> • Paid $${Number(o.amount_paid).toFixed(2)} <span class="text-slate-400">(${o.handypay_ref})</span></div>
+            <div><strong>${escapeHtml(o.item.name)}</strong> • Paid $${Number(o.amount_paid).toFixed(2)} <span class="text-slate-400">(${o.handypay_ref || ""})</span></div>
             <button class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px] swap-btn">${isSwapping ? "Cancel" : "⇄ Exchange / Upgrade"}</button>
           </div>
         `;
@@ -2767,29 +3291,34 @@
       });
     }
 
-    function submitRefundRequest() {
+    async function submitRefundRequest() {
       const orderId = document.getElementById("refund-order-sel").value;
       const reason = document.getElementById("refund-reason-inp").value.trim();
       const msg = document.getElementById("refund-msg");
       if (!orderId || !reason) return (msg.textContent = "Select an order and enter a reason.");
-      const all = getAllOrders();
+
+      if (sb && !String(orderId).startsWith("ord_")) {
+        await sb.from("shop_orders").update({ payment_status: "refund_requested", refund_reason: reason }).eq("id", orderId);
+      }
+      const all = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
       const found = all.find(o => o.id === orderId);
       if (found) {
         found.payment_status = "refund_requested";
         found.refund_reason = reason;
       }
-      saveAllOrders(all);
+      localStorage.setItem("sanctuary_shop_orders", JSON.stringify(all));
       document.getElementById("refund-reason-inp").value = "";
       logActivity("refund_requested", `Refund requested for ${found?.item?.name || orderId}: ${reason}`);
       msg.textContent = "Refund request logged for Site-Admin review.";
+      await syncRoomOrdersFromCloud();
       renderExchanges();
     }
 
     // =========================================================
-    // REPORT THIS SITE (SUPABASE TABLE + LOCAL + admin@karatechnix.com)
+    // REPORT THIS SITE
     // =========================================================
     function openReportModal() {
-      document.getElementById("rep-url-inp").value = `${window.location.href} (Hall: ${getHallKey()})`;
+      document.getElementById("rep-url-inp").value = window.location.origin + window.location.pathname;
       document.getElementById("rep-status").textContent = "";
       document.getElementById("report-modal").classList.add("open");
     }
@@ -2854,10 +3383,7 @@
       });
       saveReports(reports);
 
-      logActivity(
-        "privacy_complaint",
-        `[${reportPayload.report_type}] from ${reportPayload.reporter_email} -> ${targetEmail} (${savedToSupabase ? "Saved to Supabase" : "Saved locally"})`
-      );
+      logActivity("privacy_complaint", `[${reportPayload.report_type}] from ${reportPayload.reporter_email} -> ${targetEmail}`);
 
       const postForm = document.createElement("form");
       postForm.method = "POST";
@@ -2865,7 +3391,7 @@
       postForm.target = "_blank";
       postForm.style.display = "none";
 
-      const fields = {
+      Object.entries({
         _subject: `[Sanctuary 360° Privacy/Infringement Report] ${reportPayload.report_type}`,
         _captcha: "false",
         report_id: dbRecord?.id || "local",
@@ -2874,9 +3400,7 @@
         reporter_email: reportPayload.reporter_email,
         hall_or_url: reportPayload.target_ref,
         details: reportPayload.description
-      };
-
-      Object.entries(fields).forEach(([k, v]) => {
+      }).forEach(([k, v]) => {
         const inp = document.createElement("input");
         inp.type = "hidden";
         inp.name = k;
@@ -2978,7 +3502,7 @@
     }
 
     // =========================================================
-    // SITE-ADMIN PORTAL (LOGS, REFUNDS, PER-ITEM HANDYPAY STOCK, CREATORS, SETTINGS)
+    // SITE-ADMIN PORTAL
     // =========================================================
     function openAdminGate() {
       if (adminUnlocked) {
@@ -3008,7 +3532,7 @@
     }
 
     function openAdminModal() {
-      switchAdminTab("logs");
+      switchAdminTab("accounting");
       document.getElementById("admin-modal").classList.add("open");
     }
 
@@ -3018,9 +3542,10 @@
 
     function switchAdminTab(tab) {
       document.querySelectorAll(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.atab === tab));
-      ["logs", "refunds", "stock", "creators", "reports", "settings"].forEach(p => {
+      ["accounting", "logs", "refunds", "stock", "creators", "reports", "settings"].forEach(p => {
         document.getElementById("admin-pane-" + p).classList.toggle("hidden", p !== tab);
       });
+      if (tab === "accounting") renderAccountingDashboard("admin");
       if (tab === "logs") renderAdminLogs();
       if (tab === "refunds") renderAdminRefunds();
       if (tab === "stock") renderAdminStock();
@@ -3053,9 +3578,15 @@
       renderAdminLogs();
     }
 
-    function renderAdminRefunds() {
+    async function renderAdminRefunds() {
       const box = document.getElementById("admin-refunds-list");
-      const orders = getAllOrders().filter(o => o.payment_status === "refund_requested" || o.payment_status === "refunded" || o.payment_status === "refund_denied" || o.payment_status === "paid");
+      let orders = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+      if (sb) {
+        const { data } = await sb.from("shop_orders").select("*").order("created_at", { ascending: false }).limit(100);
+        if (Array.isArray(data) && data.length) {
+          orders = data.map(r => ({ ...r, hall_key: r.room_id, item: { name: r.item_name, category: r.item_category } }));
+        }
+      }
       if (!orders.length) {
         box.innerHTML = `<div class="text-slate-400">No orders or refund requests yet.</div>`;
         return;
@@ -3067,7 +3598,7 @@
         row.innerHTML = `
           <div>
             <div class="font-bold text-white">${escapeHtml(o.item.name)} — $${Number(o.amount_paid).toFixed(2)} <span class="text-xs px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">${escapeHtml(o.payment_status)}</span></div>
-            <div class="text-[11px] text-slate-400">Hall: ${escapeHtml(o.hall_key)} • Ref: ${escapeHtml(o.handypay_ref)} • Buyer: ${escapeHtml(o.donor_name)}</div>
+            <div class="text-[11px] text-slate-400">Hall: ${escapeHtml(o.hall_key)} • Ref: ${escapeHtml(o.handypay_ref || "")} • Buyer: ${escapeHtml(o.donor_name)}</div>
             ${o.refund_reason ? `<div class="text-[11px] text-rose-300 mt-0.5">Reason: ${escapeHtml(o.refund_reason)}</div>` : ""}
           </div>
           <div class="flex gap-1.5"></div>
@@ -3076,26 +3607,42 @@
         const approve = document.createElement("button");
         approve.className = "px-2 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[11px]";
         approve.textContent = "Approve Refund";
-        approve.onclick = () => updateOrderRefundStatus(o.id, "refunded");
+        approve.onclick = () => updateOrderRefundStatus(o, "refunded");
 
         const deny = document.createElement("button");
         deny.className = "px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px]";
         deny.textContent = "Deny";
-        deny.onclick = () => updateOrderRefundStatus(o.id, "refund_denied");
+        deny.onclick = () => updateOrderRefundStatus(o, "refund_denied");
 
         btns.append(approve, deny);
         box.appendChild(row);
       });
     }
 
-    function updateOrderRefundStatus(orderId, status) {
-      const all = getAllOrders();
-      const found = all.find(o => o.id === orderId);
+    async function updateOrderRefundStatus(order, status) {
+      if (sb && !String(order.id).startsWith("ord_")) {
+        await sb.from("shop_orders").update({ payment_status: status }).eq("id", order.id);
+        if (status === "refunded") {
+          await sb.from("shop_ledger").insert({
+            order_id: order.id,
+            room_id: order.hall_key || order.room_id,
+            owner_user_id: order.owner_user_id || null,
+            tx_type: "REFUND",
+            item_name: order.item.name,
+            item_category: order.item.category || "General",
+            quantity: 1,
+            gross_amount: Number(order.amount_paid || 0),
+            net_amount: -Number(order.amount_paid || 0)
+          });
+        }
+      }
+      const all = JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
+      const found = all.find(o => o.id === order.id);
       if (found) found.payment_status = status;
-      saveAllOrders(all);
-      logActivity("admin_refund_decision", `Marked order ${orderId} as ${status}`);
+      localStorage.setItem("sanctuary_shop_orders", JSON.stringify(all));
+      logActivity("admin_refund_decision", `Marked order ${order.id} as ${status}`);
+      await syncRoomOrdersFromCloud();
       renderAdminRefunds();
-      updateHallMetaUI();
     }
 
     function adminUploadEmblemFile(e) {
@@ -3299,13 +3846,6 @@
     // =========================================================
     async function bootstrap() {
       const settings = getGlobalSettings();
-      if (isVisitorMode) {
-        document.body.classList.add("visitor-mode");
-        state.camera.zoom = settings.guestZoom || 0.65;
-        shopSession = { role: "guest", verifiedHallId: sharedRoomId, ownerDelivery: "basket" };
-      } else {
-        shopSession = { role: "owner", verifiedHallId: state.id || "draft-local", ownerDelivery: "auto_place" };
-      }
 
       if (sb) {
         const { data } = await sb.auth.getSession().catch(() => ({ data: { session: null } }));
@@ -3315,13 +3855,26 @@
         }
       }
 
+      await loadFromUrlParam();
+
+      if (sharedRoomId && !isVerifiedHallOwner()) {
+        isVisitorMode = true;
+        document.body.classList.add("visitor-mode");
+        state.camera.zoom = settings.guestZoom || 0.65;
+        shopSession = { role: "guest", ownerDelivery: "basket" };
+      } else if (isVerifiedHallOwner()) {
+        isVisitorMode = false;
+        document.body.classList.remove("visitor-mode");
+        shopSession = { role: "owner", ownerDelivery: "auto_place" };
+      }
+
       updateAuthUI();
       applyBackdropVisuals();
       applyCamera();
-      updateHallMetaUI();
-      await loadFromUrlParam();
+      await refreshOwnerCreditBalance();
+      await syncRoomOrdersFromCloud();
+      subscribeToHallOrdersRealtime();
 
-      // Check if user returned from same-tab HandyPay checkout
       const savedPending = localStorage.getItem(PENDING_HP_STORAGE_KEY);
       if (savedPending) {
         try {
