@@ -148,7 +148,6 @@
     #present-hud { display: none; }
     body.presenting #present-hud { display: flex; }
 
-    /* Strictly lock down Visitor Mode: no Creator Studio button, no studio tools */
     body.visitor-mode #sidebar,
     body.visitor-mode .delete-x,
     body.visitor-mode .resize-handle,
@@ -199,12 +198,25 @@
       transform-origin: center center;
     }
 
-    input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea {
+    input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], select, textarea {
       user-select: text;
     }
   </style>
 </head>
 <body>
+
+  <!-- Visible Return / Pending HandyPay Banner -->
+  <div id="handypay-return-banner" class="hidden fixed top-12 left-0 right-0 bg-amber-500 text-slate-950 px-4 py-2 z-50 flex items-center justify-between gap-3 text-xs shadow-lg border-b border-amber-700">
+    <div class="flex items-center gap-2 font-semibold">
+      <span class="px-2 py-0.5 bg-slate-950 text-amber-300 rounded font-bold">← Back in Memorial Hall</span>
+      <span id="hp-return-text">Returned from HandyPay checkout. Confirm to record your gift in the Hall Register?</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick="finalizeReturnedHandyPayOrder()" class="px-3 py-1 bg-slate-950 hover:bg-slate-800 text-amber-300 font-bold rounded">✓ Confirm &amp; Record Gift</button>
+      <button onclick="reopenPendingHandyPayUrl()" id="hp-reopen-btn" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded">Re-open HandyPay</button>
+      <button onclick="dismissPendingHandyPay()" class="px-2 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded font-bold">✕ Dismiss</button>
+    </div>
+  </div>
 
   <!-- Top Navigation & Action Bar -->
   <div id="top-bar" class="fixed top-0 left-0 right-0 h-12 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 flex items-center justify-between z-40 text-xs gap-2">
@@ -215,7 +227,6 @@
     </div>
 
     <div class="flex items-center gap-1.5 flex-wrap justify-end">
-      <!-- Prominent Privacy & Infringement Panic Button -->
       <button onclick="openReportModal()" title="Report copyright infringement, privacy violation, or offensive content" class="px-2.5 py-1.5 bg-rose-700 hover:bg-rose-600 text-white font-bold rounded border border-rose-400/50 flex items-center gap-1">
         <span>⚠ Report this site</span>
       </button>
@@ -753,7 +764,7 @@
     </div>
   </div>
 
-  <!-- HandyPay Payment Step Modal -->
+  <!-- HandyPay Payment Step Modal (Used when no hosted HandyPay URL is configured yet) -->
   <div id="handypay-modal" class="modal-backdrop">
     <div class="modal-card space-y-3 border-amber-500/60">
       <div class="flex justify-between items-center">
@@ -770,15 +781,15 @@
         </select>
         <input id="hp-payer-email-inp" type="email" placeholder="Receipt email (optional)" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
       </div>
-      <div id="hp-status" class="text-xs text-amber-300">Step 1/2: Confirm channel and complete payment authorization.</div>
+      <div id="hp-status" class="text-xs text-amber-300">No live HandyPay URL set for this emblem yet — using local sandbox modal.</div>
       <div class="flex gap-2">
         <button onclick="confirmHandyPayPayment()" class="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">Authorize &amp; Pay</button>
-        <button onclick="closeHandyPayModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-xs">Cancel</button>
+        <button onclick="closeHandyPayModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-xs">← Back to Shop</button>
       </div>
     </div>
   </div>
 
-  <!-- Report This Site Modal (Privacy & Infringement Panic Button -> admin@karatechnix.com) -->
+  <!-- Report This Site Modal -->
   <div id="report-modal" class="modal-backdrop">
     <div class="modal-card space-y-3 border-rose-500/60">
       <div class="flex justify-between items-center">
@@ -814,7 +825,7 @@
         <h3 class="text-base font-bold text-purple-300">Site-Admin Portal Access</h3>
         <button onclick="closeAdminGate()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
-      <p class="text-xs text-slate-300">Enter the Site Admin passcode to manage refunds, shop catalog stock, creator warnings/suspensions/deletions, privacy complaints, global settings, and real-time logs.</p>
+      <p class="text-xs text-slate-300">Enter the Site Admin passcode to manage per-item HandyPay links, refunds, shop catalog stock, creator moderation, privacy complaints, global settings, and real-time logs.</p>
       <div class="relative">
         <input id="admin-pass-inp" type="password" placeholder="Admin Passcode (default: karatechnix-admin)" class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 pr-10 text-sm text-white" />
         <button type="button" onclick="togglePasswordPeek('admin-pass-inp', this)" title="Show / Hide Passcode" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300 text-sm">
@@ -834,7 +845,7 @@
       <div class="p-4 bg-slate-950 border-b border-slate-800 flex justify-between items-center gap-2">
         <div>
           <h3 class="text-base font-bold text-purple-300">🛡 Site-Admin Portal</h3>
-          <p class="text-xs text-slate-400">Refunds, Shop Stock, Creator Moderation (Warn / Pause / Delete), Privacy Reports (admin@karatechnix.com), Global Settings &amp; Real-Time Logs.</p>
+          <p class="text-xs text-slate-400">Per-Item HandyPay Links, Refunds, Shop Stock, Creator Moderation, Privacy Reports, Global Settings &amp; Real-Time Logs.</p>
         </div>
         <button onclick="closeAdminModal()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs">✕ Close</button>
       </div>
@@ -842,7 +853,7 @@
       <div class="flex gap-1.5 px-4 py-2 bg-slate-900 border-b border-slate-800 text-xs flex-wrap">
         <button class="admin-tab active px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="logs" onclick="switchAdminTab('logs')">Real-Time Activity Log</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="refunds" onclick="switchAdminTab('refunds')">Refunds</button>
-        <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="stock" onclick="switchAdminTab('stock')">Add Shop Items</button>
+        <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="stock" onclick="switchAdminTab('stock')">Shop Items &amp; HandyPay Links</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="creators" onclick="switchAdminTab('creators')">Creators (Warn/Pause/Delete)</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="reports" onclick="switchAdminTab('reports')">Privacy Reports</button>
         <button class="admin-tab px-2.5 py-1.5 rounded border border-transparent font-semibold" data-atab="settings" onclick="switchAdminTab('settings')">Global Settings</button>
@@ -876,6 +887,7 @@
               <option value="Licensed">Licensed</option>
             </select>
             <input id="adm-item-price" type="number" step="0.01" min="0" value="18.00" required placeholder="Price USD" class="bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-white" />
+            <input id="adm-item-handypay" type="url" placeholder="Per-Item HandyPay Link (e.g. https://pay.handypay.com/...)" class="col-span-2 bg-slate-950 border border-amber-600/60 rounded px-2 py-1.5 text-amber-200" />
             <textarea id="adm-item-desc" rows="2" placeholder="Item description shown in catalog & zoom preview..." class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-white"></textarea>
             <input id="adm-item-src" type="text" placeholder="Image / SVG Data URL (or upload file below)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-white" />
             <label class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-center cursor-pointer border border-slate-700">
@@ -884,7 +896,8 @@
             </label>
             <button type="submit" class="py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded">+ Add to Shop Catalog</button>
           </form>
-          <div id="admin-stock-list" class="space-y-1.5"></div>
+          <div class="text-[11px] text-slate-400">Edit any existing emblem's HandyPay Payment Link below and click <strong class="text-amber-300">Save Link</strong>:</div>
+          <div id="admin-stock-list" class="space-y-2"></div>
         </div>
 
         <div id="admin-pane-creators" class="hidden space-y-2">
@@ -922,9 +935,8 @@
             <input id="set-privacy-email" type="text" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" />
           </div>
           <div>
-            <span class="text-slate-400 block mb-1">Live HandyPay Payment Link (Optional)</span>
-            <input id="set-handypay-url" type="text" placeholder="https://pay.handypay.com/your-link" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" />
-            <div class="text-[11px] text-slate-400 mt-1">When set, checkout opens this URL in a new tab and keeps the confirmation modal open to log the order. Leave blank to use the in-app HandyPay modal.</div>
+            <span class="text-slate-400 block mb-1">Default Fallback HandyPay Link (Used if an individual emblem has no link set)</span>
+            <input id="set-handypay-url" type="url" placeholder="https://pay.handypay.com/your-fallback-link" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" />
           </div>
           <div>
             <span class="text-slate-400 block mb-1">Site Admin Passcode</span>
@@ -942,6 +954,7 @@
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wY3Ntenl3eXl6bWN6YXJpZmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDkyNjYsImV4cCI6MjExMjU4NTI2Nn0.hGSzz8s5OP-VwYR7ZVWIQYXak7ZN9OMO-FwhZBOSOqA";
     const BUCKET_NAME = "collage-media";
     const REPORT_EMAIL_TARGET = "admin@karatechnix.com";
+    const PENDING_HP_STORAGE_KEY = "sanctuary_pending_handypay_checkout";
 
     const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes("YOUR_"))
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -955,6 +968,7 @@
         category: "Essential",
         tier: "Native",
         price_usd: 5.00,
+        handypay_url: "",
         w: 140, h: 170,
         description: "A warm, softly glowing vigil pillar candle designed to sit beside portraits or along sanctuary steps with gentle floor reflection.",
         src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140"><defs><radialGradient id="g" cx="50%25" cy="30%25" r="50%25"><stop offset="0%25" stop-color="%23fde047" stop-opacity="0.95"/><stop offset="100%25" stop-color="%23f59e0b" stop-opacity="0"/></radialGradient></defs><circle cx="60" cy="36" r="34" fill="url(%23g)"/><path d="M60 14 C68 28 69 38 60 44 C51 38 52 28 60 14 Z" fill="%23fef08a"/><rect x="44" y="46" width="32" height="72" rx="6" fill="%23f8fafc"/><rect x="36" y="116" width="48" height="10" rx="4" fill="%23cbd5e1"/></svg>'
@@ -966,6 +980,7 @@
         category: "Floral & Light",
         tier: "Native",
         price_usd: 15.00,
+        handypay_url: "",
         w: 180, h: 180,
         description: "Hand-arranged evergreen memorial wreath accented with four white peace lilies and golden stamens.",
         src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140"><circle cx="70" cy="70" r="46" fill="none" stroke="%2315803d" stroke-width="14"/><circle cx="70" cy="24" r="14" fill="%23ffffff"/><circle cx="116" cy="70" r="14" fill="%23ffffff"/><circle cx="70" cy="116" r="14" fill="%23ffffff"/><circle cx="24" cy="70" r="14" fill="%23ffffff"/><circle cx="70" cy="24" r="5" fill="%23facc15"/><circle cx="116" cy="70" r="5" fill="%23facc15"/><circle cx="70" cy="116" r="5" fill="%23facc15"/><circle cx="24" cy="70" r="5" fill="%23facc15"/></svg>'
@@ -977,6 +992,7 @@
         category: "Keepsake",
         tier: "Licensed",
         price_usd: 25.00,
+        handypay_url: "",
         w: 190, h: 160,
         description: "A serene white dove carrying a fresh olive branch, ideal for upper sanctuary arches or memorial plaques.",
         src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120"><path d="M25 65 Q55 20 85 50 Q105 35 120 45 Q100 65 82 70 Q65 95 30 85 Q48 72 25 65 Z" fill="%23f8fafc" stroke="%23bae6fd" stroke-width="3"/><circle cx="96" cy="50" r="2.5" fill="%230f172a"/><path d="M104 54 L122 64" stroke="%234ade80" stroke-width="3" stroke-linecap="round"/></svg>'
@@ -988,6 +1004,7 @@
         category: "Pet Tribute",
         tier: "Native",
         price_usd: 12.00,
+        handypay_url: "",
         w: 150, h: 150,
         description: "Warm golden paw emblem honoring beloved animal companions with a subtle floor reflection.",
         src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><ellipse cx="60" cy="74" rx="22" ry="18" fill="%23fbbf24"/><circle cx="36" cy="48" r="9" fill="%23fbbf24"/><circle cx="52" cy="36" r="9" fill="%23fbbf24"/><circle cx="68" cy="36" r="9" fill="%23fbbf24"/><circle cx="84" cy="48" r="9" fill="%23fbbf24"/></svg>'
@@ -999,6 +1016,7 @@
         category: "Luxury Monument",
         tier: "Licensed",
         price_usd: 65.00,
+        handypay_url: "",
         w: 165, h: 205,
         description: "Classic gilded bronze memorial urn mounted on a carved marble plinth for prominent hall placement.",
         src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><path d="M42 30 H78 L72 45 C86 58 84 92 70 105 H50 C36 92 34 58 48 45 Z" fill="%23d97706" stroke="%23fef08a" stroke-width="3"/><rect x="46" y="22" width="28" height="8" rx="3" fill="%23fbbf24"/><rect x="34" y="106" width="52" height="32" rx="4" fill="%23e2e8f0"/></svg>'
@@ -1095,7 +1113,10 @@
 
     function getShopCatalog() {
       const custom = JSON.parse(localStorage.getItem("sanctuary_custom_catalog") || "null");
-      return Array.isArray(custom) && custom.length ? custom : DEFAULT_CATALOG;
+      if (Array.isArray(custom) && custom.length) {
+        return custom.map(c => ({ handypay_url: "", ...c }));
+      }
+      return DEFAULT_CATALOG.map(c => ({ ...c }));
     }
 
     function saveShopCatalog(list) {
@@ -2233,7 +2254,7 @@
     }
 
     // =========================================================
-    // SHOP SCREENING (GUEST VS OWNER), PREVIEW ZOOM, HANDYPAY & BASKET
+    // SHOP SCREENING, PER-ITEM HANDYPAY SAME-TAB REDIRECT & BASKET
     // =========================================================
     function getAllOrders() {
       return JSON.parse(localStorage.getItem("sanctuary_shop_orders") || "[]");
@@ -2429,6 +2450,7 @@
         url.searchParams.set("hall", getHallKey());
         url.searchParams.set("role", isOwnerVerified ? "owner" : "guest");
         url.searchParams.set("destination", destinationMode);
+        url.searchParams.set("return_url", window.location.href);
         if (donorName) url.searchParams.set("from", donorName);
         if (note) url.searchParams.set("note", note);
         return url.toString();
@@ -2445,20 +2467,38 @@
       const oldPaid = exchangeFrom ? Number(exchangeFrom.amount_paid || 0) : 0;
       const amountDue = exchangeFrom ? Math.max(0, Number((item.price_usd - oldPaid).toFixed(2))) : Number(item.price_usd);
       const destinationMode = isOwnerVerified ? shopSession.ownerDelivery : "basket";
-      const liveUrl = (getGlobalSettings().handyPayUrl || "").trim();
 
-      pendingCheckout = { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode };
+      // Prefer the item's own HandyPay Payment Link; fall back to Global Settings HandyPay URL
+      const itemLink = (item.handypay_url || "").trim();
+      const fallbackLink = (getGlobalSettings().handyPayUrl || "").trim();
+      const targetBaseUrl = itemLink || fallbackLink;
 
-      if (liveUrl) {
-        const launchUrl = buildHandyPayRedirectUrl(liveUrl, pendingCheckout);
-        logActivity("handypay_link_opened", `Opened HandyPay URL for "${item.name}" ($${amountDue.toFixed(2)})`);
-        const opened = window.open(launchUrl, "_blank", "noopener,noreferrer");
-        if (!opened) {
-          window.location.href = launchUrl;
-          return;
-        }
+      pendingCheckout = {
+        hall_key: getHallKey(),
+        item,
+        donorName,
+        note,
+        amountDue,
+        exchangeFrom,
+        isOwnerVerified,
+        destinationMode,
+        targetBaseUrl,
+        created_at: new Date().toISOString()
+      };
+
+      if (targetBaseUrl) {
+        const launchUrl = buildHandyPayRedirectUrl(targetBaseUrl, pendingCheckout);
+        pendingCheckout.launchUrl = launchUrl;
+        localStorage.setItem(PENDING_HP_STORAGE_KEY, JSON.stringify(pendingCheckout));
+        showPendingHandyPayBanner(pendingCheckout);
+        logActivity("handypay_same_tab_redirect", `Redirecting to HandyPay for "${item.name}" ($${amountDue.toFixed(2)})`);
+        setStatus(`Redirecting to HandyPay for ${item.name}...`);
+        // Same-tab redirect so browser Back button & return banner bring user right back
+        window.location.href = launchUrl;
+        return;
       }
 
+      // Fallback modal when no live/test HandyPay URL has been pasted into Site Admin yet
       document.getElementById("hp-summary").innerHTML = `
         <div><strong>Hall:</strong> ${escapeHtml(getHallKey())}</div>
         <div><strong>Buyer Status:</strong> ${isOwnerVerified ? "Verified Hall Owner" : "Guest"}</div>
@@ -2468,10 +2508,37 @@
         ${note ? `<div><strong>Note:</strong> "${escapeHtml(note)}"</div>` : ""}
         <div class="text-amber-300 font-bold pt-1">Total Due: $${amountDue.toFixed(2)} USD</div>
       `;
-      document.getElementById("hp-status").textContent = liveUrl
-        ? "Live HandyPay link opened in a new tab. Click Authorize & Pay once payment completes to log the order."
-        : "Step 1/2: Select HandyPay / Stripe Caribbean channel and authorize.";
+      document.getElementById("hp-status").textContent = "No HandyPay URL set for this emblem yet — using local sandbox confirmation.";
       document.getElementById("handypay-modal").classList.add("open");
+    }
+
+    function showPendingHandyPayBanner(checkout) {
+      const banner = document.getElementById("handypay-return-banner");
+      document.getElementById("hp-return-text").textContent =
+        `HandyPay Checkout (${checkout.item.name} — $${Number(checkout.amountDue).toFixed(2)} USD): Click Confirm once paid, or use ← Back.`;
+      document.getElementById("hp-reopen-btn").classList.toggle("hidden", !checkout.launchUrl);
+      banner.classList.remove("hidden");
+    }
+
+    function reopenPendingHandyPayUrl() {
+      const raw = localStorage.getItem(PENDING_HP_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved?.launchUrl) window.location.href = saved.launchUrl;
+    }
+
+    function dismissPendingHandyPay() {
+      localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+      document.getElementById("handypay-return-banner").classList.add("hidden");
+    }
+
+    function finalizeReturnedHandyPayOrder() {
+      const raw = localStorage.getItem(PENDING_HP_STORAGE_KEY);
+      if (!raw) return;
+      pendingCheckout = JSON.parse(raw);
+      localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+      document.getElementById("handypay-return-banner").classList.add("hidden");
+      completeOrderRecord(pendingCheckout, "HandyPay Hosted Link", "");
     }
 
     function closeHandyPayModal() {
@@ -2497,9 +2564,15 @@
 
     function confirmHandyPayPayment() {
       if (!pendingCheckout) return;
-      const { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode } = pendingCheckout;
       const channel = document.getElementById("hp-channel-sel").value;
       const payerEmail = document.getElementById("hp-payer-email-inp").value.trim();
+      const checkout = pendingCheckout;
+      closeHandyPayModal();
+      completeOrderRecord(checkout, channel, payerEmail);
+    }
+
+    function completeOrderRecord(checkout, channel, payerEmail) {
+      const { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode } = checkout;
       const orders = getAllOrders();
 
       if (exchangeFrom) {
@@ -2507,11 +2580,10 @@
         if (idx >= 0) orders[idx].payment_status = "exchanged";
       }
 
-      // Guests ALWAYS send to the Creator's Pickup Basket; Owners follow their chosen destinationMode
       const goesToBasket = !isOwnerVerified || destinationMode === "basket";
       const newOrder = {
         id: "ord_" + Date.now(),
-        hall_key: getHallKey(),
+        hall_key: checkout.hall_key || getHallKey(),
         buyer_role: isOwnerVerified ? "owner" : "guest",
         donor_name: donorName,
         payer_email: payerEmail,
@@ -2526,8 +2598,6 @@
       };
       orders.unshift(newOrder);
       saveAllOrders(orders);
-
-      closeHandyPayModal();
       exchangeSourceOrder = null;
 
       if (!goesToBasket && !isVisitorMode) {
@@ -2538,7 +2608,7 @@
       } else {
         updateHallMetaUI();
         renderRegisterBasket();
-        switchShopTab("register");
+        openShopDirect("register");
         logActivity(isOwnerVerified ? "owner_purchase_basket" : "guest_gift_basket", `${donorName} sent "${item.name}" ($${amountDue.toFixed(2)}) to Pickup Basket via ${channel}`);
         setStatus(`Sent "${item.name}" to Creator Pickup Basket`);
       }
@@ -2789,7 +2859,6 @@
         `[${reportPayload.report_type}] from ${reportPayload.reporter_email} -> ${targetEmail} (${savedToSupabase ? "Saved to Supabase" : "Saved locally"})`
       );
 
-      // Standard HTML form POST avoids CORS preflight blocking
       const postForm = document.createElement("form");
       postForm.method = "POST";
       postForm.action = `https://formsubmit.co/${encodeURIComponent(targetEmail)}`;
@@ -2909,7 +2978,7 @@
     }
 
     // =========================================================
-    // SITE-ADMIN PORTAL (LOGS, REFUNDS, STOCK, CREATORS, REPORTS, SETTINGS)
+    // SITE-ADMIN PORTAL (LOGS, REFUNDS, PER-ITEM HANDYPAY STOCK, CREATORS, SETTINGS)
     // =========================================================
     function openAdminGate() {
       if (adminUnlocked) {
@@ -3045,6 +3114,7 @@
       const category = document.getElementById("adm-item-cat").value;
       const tier = document.getElementById("adm-item-tier").value;
       const price_usd = parseFloat(document.getElementById("adm-item-price").value) || 10;
+      const handypay_url = document.getElementById("adm-item-handypay").value.trim();
       const description = document.getElementById("adm-item-desc").value.trim()
         || "Commemorative 3D sanctuary emblem crafted for placement in Memorial Halls.";
       const customSrc = document.getElementById("adm-item-src").value.trim();
@@ -3058,6 +3128,7 @@
         category,
         tier,
         price_usd,
+        handypay_url,
         description,
         w: 160,
         h: 160,
@@ -3077,18 +3148,34 @@
       box.innerHTML = "";
       list.forEach((item, idx) => {
         const row = document.createElement("div");
-        row.className = "bg-slate-900 border border-slate-800 rounded p-2 flex items-center justify-between gap-2";
+        row.className = "bg-slate-900 border border-slate-800 rounded p-2.5 space-y-2";
         row.innerHTML = `
-          <div class="flex items-center gap-2 min-w-0">
-            <img src="${item.src}" class="w-8 h-8 object-contain bg-slate-950 rounded p-0.5 shrink-0" />
-            <div class="min-w-0">
-              <div><strong>${escapeHtml(item.name)}</strong> • ${escapeHtml(item.category)} • $${Number(item.price_usd).toFixed(2)}</div>
-              <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.description || "No description")}</div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <img src="${item.src}" class="w-8 h-8 object-contain bg-slate-950 rounded p-0.5 shrink-0" />
+              <div class="min-w-0">
+                <div><strong>${escapeHtml(item.name)}</strong> • ${escapeHtml(item.category)} • $${Number(item.price_usd).toFixed(2)}</div>
+                <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.description || "No description")}</div>
+              </div>
             </div>
+            <button type="button" class="remove-btn px-2 py-0.5 bg-rose-900/70 hover:bg-rose-700 text-rose-100 rounded text-[11px] shrink-0">Remove</button>
           </div>
-          <button class="px-2 py-0.5 bg-rose-900/70 hover:bg-rose-700 text-rose-100 rounded text-[11px] shrink-0">Remove</button>
+          <div class="flex items-center gap-1.5">
+            <input type="url" value="${escapeHtml(item.handypay_url || "")}" placeholder="Paste HandyPay Payment Link for ${escapeHtml(item.name)}..." class="hp-link-inp flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-amber-200 text-[11px]" />
+            <button type="button" class="save-link-btn px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px] shrink-0">Save Link</button>
+          </div>
         `;
-        row.querySelector("button").onclick = () => {
+        row.querySelector(".save-link-btn").onclick = () => {
+          const val = row.querySelector(".hp-link-inp").value.trim();
+          list[idx].handypay_url = val;
+          saveShopCatalog(list);
+          logActivity("item_handypay_updated", `Updated HandyPay link for "${item.name}"`);
+          const btn = row.querySelector(".save-link-btn");
+          btn.textContent = "✓ Saved";
+          setTimeout(() => { btn.textContent = "Save Link"; }, 1500);
+          renderCatalog();
+        };
+        row.querySelector(".remove-btn").onclick = () => {
           list.splice(idx, 1);
           saveShopCatalog(list);
           logActivity("catalog_item_removed", `Removed "${item.name}" from Shop`);
@@ -3233,6 +3320,17 @@
       applyCamera();
       updateHallMetaUI();
       await loadFromUrlParam();
+
+      // Check if user returned from same-tab HandyPay checkout
+      const savedPending = localStorage.getItem(PENDING_HP_STORAGE_KEY);
+      if (savedPending) {
+        try {
+          showPendingHandyPayBanner(JSON.parse(savedPending));
+        } catch {
+          localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+        }
+      }
+
       if (settings.maintenanceBanner && isVisitorMode) {
         setStatus("Notice: Site maintenance/review mode active");
       }
