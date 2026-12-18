@@ -16,6 +16,10 @@
     #viewport {
       position: relative; width: 100%; height: 100%;
       overflow: hidden; cursor: grab; perspective: 1300px;
+      /* Let the app own all touch gestures inside the stage: Pointer Events
+         drive one-finger pan, two-finger pinch-zoom and item dragging on
+         phones/tablets instead of the browser scrolling/zooming the page. */
+      touch-action: none;
     }
     #viewport:active { cursor: grabbing; }
     #world {
@@ -165,6 +169,21 @@
     body.visitor-mode .owner-only { display: none !important; }
     body.visitor-mode .scene-item { cursor: pointer; }
 
+    /* Owner's floating Panel toggle: brings the editing sidebar in/out. On
+       phones the w-80 sidebar covers most of the screen, so it starts hidden
+       (see bootstrap) and this button summons it. Guests never see it. */
+    #sidebar-toggle {
+      display: none; position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 44;
+      background: rgba(17, 24, 39, 0.92); border: 1px solid #334155; color: #fbbf24;
+      padding: 0.6rem 1rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 700;
+      cursor: pointer; backdrop-filter: blur(6px);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.55);
+    }
+    body:not(.visitor-mode) #sidebar-toggle { display: block; }
+    body.visitor-mode #sidebar-toggle,
+    body.presenting #sidebar-toggle { display: none !important; }
+    body.sidebar-hidden #sidebar { display: none !important; }
+
     /* Guest top bar (black, per the approved Guest view mockup) */
     #guest-top-bar {
       display: none;
@@ -213,6 +232,28 @@
     }
     #guest-candle-btn .candle-label { font-size: 0.62rem; letter-spacing: 0.02em; font-weight: 600; }
 
+    /* The candle starts UNLIT on every visit. Tapping the button lights it
+       (class "lit" is added in openCandleModal) and it stays lit for that
+       session only — never persisted, so each new entry restarts the cycle. */
+    #guest-candle-btn:not(.lit) .candle-flame {
+      background: #4b5563;
+      box-shadow: none; opacity: 0.8;
+      transform: scale(0.72) translateY(2px);
+      border-radius: 2px 2px 50% 50%;
+    }
+    #guest-candle-btn.lit .candle-flame {
+      animation: candleFlameGlow 2.4s ease-in-out infinite;
+    }
+    @keyframes candleFlameGlow {
+      0%, 100% { box-shadow: 0 0 10px 2px rgba(245, 158, 11, 0.5); }
+      50% { box-shadow: 0 0 20px 7px rgba(251, 191, 36, 0.85); }
+    }
+    #guest-candle-btn .candle-total-badge {
+      min-width: 22px; padding: 1px 7px; border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d; font-size: 0.62rem; font-weight: 700; text-align: center;
+    }
+
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82);
       display: none; align-items: center; justify-content: center; z-index: 95; padding: 16px;
@@ -253,6 +294,42 @@
 
     input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], select, textarea {
       user-select: text;
+    }
+
+    /* ===== Mobile / small-screen responsiveness =========================
+       Phones were rendering the 2400x1350 Hall wall at the desktop zoom
+       (0.65) — about 4x wider than the screen, so everything looked huge.
+       The camera now auto-FITS compact screens on load (see computeFitZoom),
+       Pointer Events provide touch pan/pinch, and the chrome below collapses
+       to single scrollable rows instead of wrapping off-screen. */
+    @media (max-width: 767px) {
+      body, html { height: 100dvh; }
+      /* Owner top bar: one horizontally-scrollable row (no wrapping off-screen) */
+      #top-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 0.5rem; }
+      #top-bar::-webkit-scrollbar { display: none; }
+      #top-bar .flex-wrap { flex-wrap: nowrap; }
+      #top-bar button, #top-bar label { white-space: nowrap; flex-shrink: 0; }
+      #top-bar #status-msg { display: none; }
+      /* Guest top bar: buttons stay reachable via horizontal scroll */
+      #guest-top-bar { overflow-x: auto; scrollbar-width: none; padding: 0 0.5rem; }
+      #guest-top-bar::-webkit-scrollbar { display: none; }
+      #guest-top-bar .gtb-status { display: none; }
+      #guest-top-bar .gtb-right { flex-shrink: 0; }
+      #guest-top-bar .gtb-btn { padding: 0.45rem 0.6rem; font-size: 0.7rem; }
+      /* On narrow phones the brand text would clip to a sliver — hide it and
+         let the action buttons own the row (status text is hidden too). */
+      @media (max-width: 560px) {
+        #guest-top-bar .gtb-brand { display: none; }
+      }
+      /* Modals fit the phone with their own scrolling */
+      .modal-backdrop { padding: 10px; }
+      .modal-card { width: 100%; max-height: 92dvh; overflow-y: auto; }
+      .modal-card.wide-card { width: 100%; max-height: 92dvh; }
+      /* Floating controls keep clear of the screen edges */
+      #guest-candle-btn { bottom: 1rem; left: 1rem; padding: 0.55rem 0.8rem; }
+      #sidebar-toggle { bottom: 1rem; right: 1rem; }
+      /* iOS Safari auto-zooms the page when focusing inputs smaller than 16px */
+      input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], select, textarea { font-size: 16px !important; }
     }
   </style>
 </head>
@@ -396,13 +473,18 @@
   <button id="guest-candle-btn" onclick="openCandleModal()" title="Leave a private condolence for the Host">
     <span class="candle-flame"></span>
     <span class="candle-label">Light a Candle</span>
+    <span id="candle-total-badge" class="candle-total-badge hidden">0</span>
   </button>
+
+  <!-- Owner: floating toggle for the editing sidebar (mainly for phones where
+       the w-80 panel would cover most of the stage). Guests never see it. -->
+  <button id="sidebar-toggle" onclick="toggleSidebarPanel()" title="Show or hide the editing panel">☰ Panel</button>
 
   <!-- Light a Candle / Private Condolence Modal (Guest writes, Host reads) -->
   <div id="candle-modal" class="modal-backdrop">
     <div class="modal-card space-y-3" style="border-color:#b45309;">
       <div class="flex justify-between items-center">
-        <h3 class="text-base font-bold text-amber-300">Light a Candle</h3>
+        <h3 class="text-base font-bold text-amber-300">Light a Candle <span id="candle-total-inline" class="text-slate-400 text-xs font-normal"></span></h3>
         <button onclick="closeCandleModal()" class="text-slate-400 hover:text-white text-lg">×</button>
       </div>
       <p class="text-xs text-slate-400 leading-relaxed">Leave a private condolence, blessing, or memory for the Host of this Hall. Only the Host will see your message — other visitors cannot.</p>
@@ -1492,8 +1574,13 @@
           id: state.id,
           owner_user_id: state.owner_user_id,
           audio: { ...(state.audio || {}), ...(incoming.audio || {}) },
-          // Owner keeps the incoming camera; Guests keep their own navigation
-          camera: isVerifiedHallOwner() ? (incoming.camera || viewerCamera) : viewerCamera
+          // Owner keeps the incoming camera; Guests keep their own navigation.
+          // On compact screens (phones) the viewer ALWAYS keeps their own
+          // fitted camera — an incoming desktop zoom would blow the wall back
+          // up to 4x the screen mid-session.
+          camera: isVerifiedHallOwner()
+            ? (isCompactScreen() ? viewerCamera : (incoming.camera || viewerCamera))
+            : viewerCamera
         };
         applyLoadedState(isVisitorMode ? "Hall updated by Owner" : "Hall synced");
         applyAudioState();
@@ -1701,14 +1788,47 @@
       });
     }
 
+    // ===== Responsive camera ==================================================
+    // The Hall wall is a fixed 2400x1350 stage. The desktop baseline zoom
+    // (0.65) shows it comfortably on large screens, but on a phone that same
+    // zoom renders the wall about 4x wider than the screen — everything looked
+    // enormous. Compact screens now auto-FIT the whole wall on load, and the
+    // user can then pinch-zoom (touch) or use the wheel / Walk buttons.
+    function isCompactScreen() { return window.innerWidth < 768; }
+
+    function computeFitZoom() {
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      return Math.max(0.08, Math.min(vw / 2400, vh / 1350) * 0.98);
+    }
+
+    // Scale between the phone-fit camera and the desktop baseline (0.65), so a
+    // Tour recorded on a PC plays correctly on a phone and vice-versa.
+    function getCamRatio() { return isCompactScreen() ? computeFitZoom() / 0.65 : 1; }
+
+    // Called on initial load: phones always start fitted to the wall; desktop
+    // keeps the saved Owner camera or the configured Guest zoom as before.
+    function applyInitialCamera(forceGuest) {
+      if (isCompactScreen()) {
+        state.camera = { panX: 0, panY: 0, zoom: computeFitZoom() };
+      } else if (forceGuest) {
+        state.camera = { panX: 0, panY: 0, zoom: getGlobalSettings().guestZoom || 0.65 };
+      } else if (!state.camera || typeof state.camera.zoom !== "number") {
+        state.camera = { panX: 0, panY: 0, zoom: 0.65 };
+      }
+      applyCamera();
+    }
+
     function resetCamera() {
-      const z = isVisitorMode ? (getGlobalSettings().guestZoom || 0.65) : 0.65;
+      const z = isCompactScreen()
+        ? computeFitZoom()
+        : (isVisitorMode ? (getGlobalSettings().guestZoom || 0.65) : 0.65);
       state.camera = { panX: 0, panY: 0, zoom: z };
       applyCamera();
     }
 
     function stepWalk(delta) {
-      state.camera.zoom = Math.min(3.5, Math.max(0.2, state.camera.zoom + delta));
+      state.camera.zoom = Math.min(3.5, Math.max(0.08, state.camera.zoom + delta));
       applyCamera();
     }
 
@@ -1720,7 +1840,32 @@
       if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !isVisitorMode) deleteSelected();
     });
 
-    viewport.addEventListener("mousedown", (e) => {
+    // ===== Unified mouse + touch interaction (Pointer Events) ================
+    //   * one finger / mouse drag on the background  -> pan the Hall
+    //   * two fingers (or trackpad pinch via wheel)  -> zoom, with panning
+    //   * tap                                        -> still fires clicks (modals)
+    //   * dragging items / handles works identically for mouse and touch
+    const activePtrs = new Map();  // pointerId -> last {x, y}, drives pinch-zoom
+    let pinchGesture = null;       // { baseDist, baseZoom, cx, cy } while 2 pointers are down
+
+    // Capture-phase tracker: records EVERY pointer over the stage — even those
+    // starting on scene items, whose own handlers call stopPropagation().
+    window.addEventListener("pointerdown", (e) => {
+      if (typeof viewport === "undefined" || !viewport.contains(e.target)) return;
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePtrs.size === 2) {
+        isPanning = false; // two fingers: switch from pan to pinch
+        const pts = [...activePtrs.values()];
+        pinchGesture = {
+          baseDist: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+          baseZoom: state.camera.zoom,
+          cx: (pts[0].x + pts[1].x) / 2,
+          cy: (pts[0].y + pts[1].y) / 2
+        };
+      }
+    }, true);
+
+    viewport.addEventListener("pointerdown", (e) => {
       if (
         e.target === viewport ||
         e.target === world ||
@@ -1755,7 +1900,22 @@
       }
     }
 
-    window.addEventListener("mousemove", (e) => {
+    window.addEventListener("pointermove", (e) => {
+      if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two-finger pinch-zoom with two-finger panning (touch devices).
+      if (pinchGesture && activePtrs.size >= 2) {
+        const pts = [...activePtrs.values()];
+        const dist = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+        state.camera.zoom = Math.min(3.5, Math.max(0.08, pinchGesture.baseZoom * (dist / pinchGesture.baseDist)));
+        const cx = (pts[0].x + pts[1].x) / 2, cy = (pts[0].y + pts[1].y) / 2;
+        state.camera.panX += cx - pinchGesture.cx;
+        state.camera.panY += cy - pinchGesture.cy;
+        pinchGesture.cx = cx; pinchGesture.cy = cy;
+        applyCamera();
+        return;
+      }
+
       if (isPanning) {
         state.camera.panX = e.clientX - panStart.x;
         state.camera.panY = e.clientY - panStart.y;
@@ -1808,7 +1968,7 @@
       }
     });
 
-    window.addEventListener("mouseup", () => {
+    function finishPointerInteraction() {
       const finishedDrag = Boolean(draggingItem || resizingState || draggingPin);
       isPanning = false;
       draggingItem = null;
@@ -1821,12 +1981,26 @@
         // Persist new position / size / warp so Guests see the moved object
         scheduleSceneAutoSave();
       }
+    }
+
+    window.addEventListener("pointerup", (e) => {
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size < 2) pinchGesture = null;
+      finishPointerInteraction();
+    });
+
+    // Mobile browsers emit pointercancel when they claim a gesture (e.g. after
+    // recognizing a swipe); treat it exactly like releasing the pointer.
+    window.addEventListener("pointercancel", (e) => {
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size < 2) pinchGesture = null;
+      finishPointerInteraction();
     });
 
     viewport.addEventListener("wheel", (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.08 : 0.92;
-      state.camera.zoom = Math.min(3.5, Math.max(0.2, state.camera.zoom * factor));
+      state.camera.zoom = Math.min(3.5, Math.max(0.08, state.camera.zoom * factor));
       applyCamera();
     }, { passive: false });
 
@@ -2237,14 +2411,14 @@
           const del = document.createElement("div");
           del.className = "delete-x";
           del.textContent = "×";
-          del.onmousedown = (ev) => { ev.stopPropagation(); deleteItem(item.id); };
+          del.onpointerdown = (ev) => { ev.stopPropagation(); deleteItem(item.id); };
           el.appendChild(del);
 
           if (item.id === selectedId && !item.locked && !pinMode && item.type !== "hotspot") {
             ["nw", "se", "sw", "e", "s"].forEach((dir) => {
               const rh = document.createElement("div");
               rh.className = `resize-handle ${dir}`;
-              rh.onmousedown = (ev) => {
+              rh.onpointerdown = (ev) => {
                 ev.stopPropagation();
                 document.body.classList.add("is-dragging");
                 resizingState = {
@@ -2270,7 +2444,7 @@
               hdl.className = "pin-handle";
               hdl.style.left = pt.x + "px";
               hdl.style.top = pt.y + "px";
-              hdl.onmousedown = (ev) => {
+              hdl.onpointerdown = (ev) => {
                 ev.stopPropagation();
                 document.body.classList.add("is-dragging");
                 draggingPin = { item, idx, startX: ev.clientX, startY: ev.clientY, origPin: { ...item.pins[idx] } };
@@ -2279,7 +2453,7 @@
             });
           }
 
-          el.onmousedown = (ev) => {
+          el.onpointerdown = (ev) => {
             ev.stopPropagation();
             selectItem(item.id);
             if (!item.locked) {
@@ -2310,7 +2484,7 @@
         const screenY = (item.y - 675) * state.camera.zoom + vh / 2 + state.camera.panY;
         const dist = Math.hypot(screenX - vw / 2, screenY - vh / 2);
         const proximity = Math.max(0, 1 - dist / (vw * 0.85));
-        const zoomFactor = Math.min(1, state.camera.zoom / 1.1);
+        const zoomFactor = Math.min(1, state.camera.zoom / (isCompactScreen() ? 0.25 : 1.1));
         vid.volume = Math.max(0, Math.min(1, proximity * zoomFactor));
       });
     }
@@ -2335,6 +2509,9 @@
       }
 
       insp.classList.remove("hidden");
+      // On phones the sidebar starts hidden; summon it when the Owner selects
+      // an item so the inspector is actually visible.
+      if (isCompactScreen() && document.body.classList.contains("sidebar-hidden")) toggleSidebarPanel();
       document.getElementById("text-editor").classList.toggle("hidden", item.type !== "text");
       document.getElementById("guestbook-editor").classList.toggle("hidden", item.type !== "guestbook");
       document.getElementById("hotspot-editor").classList.toggle("hidden", item.type !== "hotspot");
@@ -2581,7 +2758,14 @@
     }
 
     function addKeyframe() {
-      state.keyframes.push({ ...state.camera });
+      // Store keyframes normalized to the desktop baseline so a tour recorded
+      // on a PC replays correctly on a phone (and vice-versa).
+      const r = getCamRatio();
+      state.keyframes.push({
+        panX: state.camera.panX / r,
+        panY: state.camera.panY / r,
+        zoom: state.camera.zoom / r
+      });
       renderKeyframes();
       scheduleSceneAutoSave();
     }
@@ -2612,7 +2796,13 @@
       btn.textContent = "Stop Tour";
       world.style.transition = "transform 2.8s ease-in-out";
       const step = () => {
-        state.camera = { ...state.keyframes[idx] };
+        const kf = state.keyframes[idx] || { panX: 0, panY: 0, zoom: 0.65 };
+        const r = getCamRatio();
+        state.camera = {
+          panX: kf.panX * r,
+          panY: kf.panY * r,
+          zoom: Math.min(3.5, Math.max(0.08, kf.zoom * r))
+        };
         applyCamera();
         idx = (idx + 1) % state.keyframes.length;
       };
@@ -2627,6 +2817,19 @@
       } else if (!on && document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
+    }
+
+    // Owner: show/hide the editing sidebar. Essential on phones where the
+    // panel would otherwise cover the whole stage; handy on desktop too.
+    function toggleSidebarPanel() {
+      const hidden = document.body.classList.toggle("sidebar-hidden");
+      syncSidebarToggleLabel();
+      if (!hidden) { try { renderItems(); } catch (e) {} }
+    }
+
+    function syncSidebarToggleLabel() {
+      const btn = document.getElementById("sidebar-toggle");
+      if (btn) btn.textContent = document.body.classList.contains("sidebar-hidden") ? "☰ Show Panel" : "✕ Hide Panel";
     }
 
     // =========================================================
@@ -2697,7 +2900,13 @@
     function openCandleModal() {
       const modal = document.getElementById("candle-modal");
       if (!modal) return;
+      // Session candle: tapping the button lights it for THIS visit only.
+      // The flame stays lit until the tab is closed; every new entry to the
+      // page starts unlit again (the "lit" class is never persisted).
+      const btn = document.getElementById("guest-candle-btn");
+      if (btn) btn.classList.add("lit");
       renderGuestOwnCandles();
+      fetchCandleTotal();
       document.getElementById("candle-form").classList.remove("hidden");
       document.getElementById("candle-thanks").classList.add("hidden");
       modal.classList.add("open");
@@ -2705,6 +2914,59 @@
 
     function closeCandleModal() {
       document.getElementById("candle-modal").classList.remove("open");
+    }
+
+    // ----- Public candle counter ("N candles lit", updates in real time) -----
+    // Backed by the candle_counts table (SQL Section 14): a privacy-safe
+    // per-Hall counter row that the DATABASE maintains automatically via a
+    // trigger on guest_comments (INSERT +1, owner moderation DELETE -1) and
+    // broadcasts over Supabase Realtime. Guests only ever see the number —
+    // never the private messages behind it.
+    let candleTotal = 0;
+
+    function candleRoomId() { return sharedRoomId || state.id || ""; }
+
+    function isCloudHall(rid) {
+      return Boolean(sb && rid && !String(rid).startsWith("draft") && !String(rid).startsWith("local"));
+    }
+
+    function setCandleTotal(n) {
+      candleTotal = Math.max(0, Number(n) || 0);
+      const badge = document.getElementById("candle-total-badge");
+      const inline = document.getElementById("candle-total-inline");
+      if (badge) {
+        badge.textContent = candleTotal;
+        badge.classList.toggle("hidden", !isCloudHall(candleRoomId()));
+      }
+      if (inline) {
+        inline.textContent = isCloudHall(candleRoomId())
+          ? `(${candleTotal} candle${candleTotal === 1 ? "" : "s"} lit in this Hall)`
+          : "";
+      }
+    }
+
+    async function fetchCandleTotal() {
+      const rid = candleRoomId();
+      if (!isCloudHall(rid)) { setCandleTotal(0); return; }
+      const { data, error } = await sb.from("candle_counts").select("total").eq("room_id", rid).maybeSingle();
+      if (!error) setCandleTotal(Number(data?.total || 0));
+    }
+
+    function subscribeToCandleCountRealtime() {
+      const rid = candleRoomId();
+      if (!isCloudHall(rid)) return;
+      if (window._candleCountChannel) { try { sb.removeChannel(window._candleCountChannel); } catch (e) {} }
+      window._candleCountChannel = sb
+        .channel("hall-candles-" + rid)
+        .on("postgres_changes",
+          { event: "*", schema: "public", table: "candle_counts", filter: "room_id=eq." + rid },
+          (payload) => {
+            const t = (payload && payload.new && typeof payload.new.total !== "undefined")
+              ? payload.new.total
+              : (payload && payload.old ? payload.old.total : undefined);
+            if (typeof t === "number") setCandleTotal(t);
+          })
+        .subscribe();
     }
 
     function getGuestOwnCandles(roomId) {
@@ -2754,7 +3016,10 @@
       document.getElementById("candle-form").classList.add("hidden");
       document.getElementById("candle-thanks").classList.remove("hidden");
       renderGuestOwnCandles();
-      if (delivered) setStatus("Your candle has been lit — thank you.");
+      if (delivered) {
+        setCandleTotal(candleTotal + 1); // optimistic; the realtime event confirms it
+        setStatus("Your candle has been lit — thank you.");
+      }
     }
 
     // ----- Owner: read all private condolences for this Hall -----
@@ -3043,7 +3308,7 @@
         state = { ...state, ...JSON.parse(localSaved), id: sharedRoomId };
         // Make sure audio key always exists on older saved states
         if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
-        if (!isVerifiedHallOwner()) state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
+        applyInitialCamera(!isVerifiedHallOwner());
         applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
         logActivity("guest_entered_hall", `Entered Hall ${sharedRoomId}`);
         // Always fetch the freshest cloud copy so a stale localStorage cache doesn't override Owner's latest edits
@@ -3067,7 +3332,7 @@
           isVisitorMode = false;
           document.body.classList.remove("visitor-mode");
         } else {
-          state.camera.zoom = getGlobalSettings().guestZoom || 0.65;
+          applyInitialCamera(true);
         }
         localStorage.setItem("sanctuary_room_" + data.id, JSON.stringify(state));
         applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
@@ -4696,13 +4961,25 @@
       if (sharedRoomId && !isVerifiedHallOwner()) {
         isVisitorMode = true;
         document.body.classList.add("visitor-mode");
-        state.camera.zoom = settings.guestZoom || 0.65;
+        applyInitialCamera(true);
         shopSession = { role: "guest", ownerDelivery: "basket" };
       } else if (isVerifiedHallOwner()) {
         isVisitorMode = false;
         document.body.classList.remove("visitor-mode");
         shopSession = { role: "owner", ownerDelivery: "auto_place" };
       }
+
+      // On phones the w-80 editing sidebar would cover most of the stage —
+      // start with it hidden for ANY creator (Owner or unregistered draft);
+      // the floating "Panel" button brings it back.
+      if (!isVisitorMode && isCompactScreen()) {
+        document.body.classList.add("sidebar-hidden");
+        syncSidebarToggleLabel();
+      }
+
+      // Draft studios (no ?room id) skip the two branches above, so make sure
+      // compact screens still get the fitted camera instead of desktop 0.65.
+      if (!sharedRoomId) applyInitialCamera(false);
 
       updateAuthUI();
       applyBackdropVisuals();
@@ -4718,6 +4995,9 @@
       // seed the top-bar badge with the current count.
       subscribeToGuestCommentsRealtime();
       refreshOwnerCondolencesCount();
+      // Public candle counter + realtime "N candles lit" (Guests and Owner).
+      fetchCandleTotal();
+      subscribeToCandleCountRealtime();
       maybeShowClaimBanner();
       ["click", "touchstart", "keydown"].forEach(ev =>
         window.addEventListener(ev, unlockAudioOnGesture, { once: true, passive: true })
