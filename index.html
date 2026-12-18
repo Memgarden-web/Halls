@@ -1401,7 +1401,9 @@
         ...meta
       };
       logs.unshift(entry);
-      localStorage.setItem("sanctuary_activity_logs", JSON.stringify(logs.slice(0, 300)));
+      // Quota-safe: a full localStorage must never crash an activity log write
+      // (it sits inside the Create Guest Link / save chains).
+      safeLocalStorageSet("sanctuary_activity_logs", JSON.stringify(logs.slice(0, 300)));
       if (adminUnlocked && !document.getElementById("admin-pane-logs").classList.contains("hidden")) {
         renderAdminLogs();
       }
@@ -1428,6 +1430,84 @@
 
     function saveShopCatalog(list) {
       safeLocalStorageSet("sanctuary_custom_catalog", JSON.stringify(list));
+      pushShopCatalogToCloud(list);
+    }
+
+    // ---- Cloud catalog sync (Shop Items & HandyPay links) -------------------
+    // The custom catalog used to live ONLY in this browser's localStorage, so
+    // Guests on another device always saw just the default emblems. It is now
+    // mirrored into the public.shop_catalog_store table (one JSONB row that
+    // EVERY visitor can read). Writes go through the passcode-gated
+    // SECURITY DEFINER RPC save_shop_catalog, so only the Site-Admin portal
+    // — which knows the passcode — can change what every visitor sees.
+    function normalizeCatalogList(raw) {
+      if (!Array.isArray(raw)) return null;
+      return raw
+        .filter(it => it && typeof it === "object" && it.name)
+        .map(it => ({
+          id: String(it.id || "emb_" + Math.random().toString(36).slice(2, 9)),
+          sku: String(it.sku || ""),
+          name: String(it.name || "Emblem"),
+          category: String(it.category || "Essential"),
+          tier: String(it.tier || "Native"),
+          description: String(it.description || ""),
+          price_usd: Number(it.price_usd) || 0,
+          handypay_url: String(it.handypay_url || ""),
+          src: String(it.src || ""),
+          w: Number(it.w) || 160,
+          h: Number(it.h) || 160
+        }));
+    }
+
+    function renderCatalogIfOpen() {
+      const shopModal = document.getElementById("shop-modal");
+      if (shopModal && shopModal.classList.contains("open")) renderCatalog();
+    }
+
+    async function fetchShopCatalogFromCloud(opts = {}) {
+      if (!sb) return false;
+      try {
+        const { data, error } = await sb.from("shop_catalog_store").select("catalog").eq("id", 1).maybeSingle();
+        if (error) throw error;
+        const list = normalizeCatalogList(data && data.catalog);
+        if (!list) return false; // nothing published yet — keep local list/defaults
+        // Compare in canonical key order so an identical catalog doesn't
+        // trigger pointless cache rewrites and re-renders.
+        const current = JSON.stringify(normalizeCatalogList(getShopCatalog()));
+        const incoming = JSON.stringify(list);
+        if (current !== incoming) {
+          safeLocalStorageSet("sanctuary_custom_catalog", incoming);
+          renderCatalogIfOpen();
+          if (adminUnlocked) renderAdminStock();
+        }
+        return true;
+      } catch (err) {
+        if (!opts.silent) console.warn("fetchShopCatalogFromCloud failed:", err);
+        return false;
+      }
+    }
+
+    async function pushShopCatalogToCloud(list) {
+      if (!sb || !adminUnlocked) return;
+      const passcode = getGlobalSettings().adminPasscode || "karatechnix-admin";
+      try {
+        const { error } = await sb.rpc("save_shop_catalog", {
+          p_passcode: passcode,
+          p_catalog: JSON.parse(JSON.stringify(list))
+        });
+        if (error) throw error;
+        setStatus("Shop catalog synced to cloud — Guests now see these items too");
+        logActivity("catalog_synced_to_cloud", `Published ${list.length} shop item(s) to the cloud catalog`);
+      } catch (err) {
+        // Match ONLY the real passcode rejection ("Invalid admin passcode" from
+        // the RPC) — a generic PostgREST error listing "p_passcode" among its
+        // parameters must not be misreported as a mismatch.
+        const mismatch = /invalid admin passcode/i.test(String(err.message || ""));
+        setStatus(mismatch
+          ? "Catalog saved locally, but cloud sync FAILED: admin passcode mismatch. Run the passcode sync snippet in SQL Section 15 so the server matches your Site-Admin settings."
+          : "Catalog saved locally, but cloud sync failed: " + (err.message || "unknown error"));
+        logActivity("catalog_cloud_sync_failed", String(err.message || err));
+      }
     }
 
     // =========================================================
@@ -1906,10 +1986,33 @@
       if (worldRafId) return;
       worldRafId = requestAnimationFrame(() => {
         worldRafId = null;
+        clampCameraPan();
         const { panX, panY, zoom } = state.camera;
         world.style.transform = `translate3d(${panX}px, ${panY}px, 0px) scale(${zoom})`;
         updateSpatialAudio();
       });
+    }
+
+    // ---- Pan bounds ---------------------------------------------------------
+    // Panning must stop where the 2400x1350 wall ends, so the backdrop can no
+    // longer be dragged completely off-screen. With the center-origin
+    // transform used by #world, a stage edge lands on screen at
+    //   viewport/2 + pan - halfStage*zoom
+    // Solving "that edge stays on the viewport" yields the clamp below. When
+    // the whole wall fits inside the viewport at the current zoom, the pan is
+    // locked to center (min > max) instead of drifting into empty space.
+    // Applied inside the single applyCamera choke point, so mouse panning,
+    // touch panning, pinch-zoom, Walk buttons, Tour playback and Reset View
+    // all respect the same wall edges.
+    function clampCameraPan() {
+      const HALF_W = 1200, HALF_H = 675;
+      const z = state.camera.zoom;
+      const minX = window.innerWidth / 2 - HALF_W * z;
+      const maxX = HALF_W * z - window.innerWidth / 2;
+      const minY = window.innerHeight / 2 - HALF_H * z;
+      const maxY = HALF_H * z - window.innerHeight / 2;
+      state.camera.panX = (minX > maxX) ? 0 : Math.min(maxX, Math.max(minX, state.camera.panX));
+      state.camera.panY = (minY > maxY) ? 0 : Math.min(maxY, Math.max(minY, state.camera.panY));
     }
 
     // ===== Responsive camera ==================================================
@@ -3280,7 +3383,9 @@
     }
 
     function saveCreatorsRoster(list) {
-      localStorage.setItem("sanctuary_creators_roster", JSON.stringify(list));
+      // Quota-safe: called by ensureCreatorInRoster inside the Create Guest Link
+      // flow, so a storage failure must not abort link generation.
+      safeLocalStorageSet("sanctuary_creators_roster", JSON.stringify(list));
     }
 
     function ensureCreatorInRoster(email, hallId) {
@@ -3555,6 +3660,10 @@
     }
 
     function openShopDirect(tab = "catalog") {
+      // Re-pull the cloud catalog so Guests always browse the freshest items.
+      // renderCatalog() below runs with the local cache first; when the fetch
+      // brings a changed list it re-renders the open shop automatically.
+      fetchShopCatalogFromCloud({ silent: true });
       const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       document.getElementById("shop-session-badge").textContent = isOwnerVerified
         ? `Verified Owner (${shopSession.ownerDelivery === "auto_place" ? "Auto-Place" : "Basket"})`
@@ -4700,6 +4809,10 @@
         return;
       }
       adminUnlocked = true;
+      // Pull the cloud catalog BEFORE the admin edits anything, so the Shop
+      // Items & HandyPay pane shows the PUBLISHED list instead of a stale
+      // local copy (which would otherwise overwrite the cloud on next save).
+      fetchShopCatalogFromCloud({ silent: true });
       closeAdminGate();
       logActivity("admin_login", "Site Admin entered portal");
       openAdminModal();
@@ -5154,6 +5267,8 @@
       // Public candle counter + realtime "N candles lit" (Guests and Owner).
       fetchCandleTotal();
       subscribeToCandleCountRealtime();
+      // Cloud shop catalog: every visitor (incl. Guests) reads the same list.
+      fetchShopCatalogFromCloud({ silent: true });
       maybeShowClaimBanner();
       ["click", "touchstart", "keydown"].forEach(ev =>
         window.addEventListener(ev, unlockAudioOnGesture, { once: true, passive: true })
