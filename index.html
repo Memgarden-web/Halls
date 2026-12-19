@@ -270,6 +270,7 @@
     .modal-backdrop.open { display: flex; }
     #item-preview-modal { z-index: 115; }
     #handypay-modal { z-index: 125; }
+    #handypay-verify-modal { z-index: 126; }
 
     .modal-card {
       background: #0f172a; border: 1px solid #334155; border-radius: 12px;
@@ -1046,6 +1047,26 @@
     </div>
   </div>
 
+  <!-- HandyPay Charge Verification (after returning from the hosted link) -->
+  <div id="handypay-verify-modal" class="modal-backdrop">
+    <div class="modal-card space-y-3 border-amber-500/60" style="width: 440px;">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-amber-400">Confirm HandyPay Charge</h3>
+        <span class="text-[11px] text-slate-400">Amount Reconciliation</span>
+      </div>
+      <div id="hv-summary" class="bg-slate-950 border border-slate-800 rounded p-3 text-xs space-y-1 text-slate-200"></div>
+      <div class="space-y-1.5 text-xs">
+        <label class="block text-slate-300 font-semibold">Amount HandyPay actually charged (USD)</label>
+        <input id="hv-amount-inp" type="number" min="0" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+        <p class="text-[11px] text-slate-400 leading-relaxed">Fixed-price payment links charge one unit even when several were selected in the Shop. If the charged total differs from the expected total, enter the actual amount — every unit row is adjusted so the register still sums exactly to what you received.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="recordVerifiedHandyPayOrder()" class="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">✓ Record Gift</button>
+        <button onclick="closeHandyPayVerifyModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded text-xs">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Admin: Edit Existing Catalog Item Modal (full edit, not just HandyPay link) -->
   <div id="admin-edit-item-modal" class="modal-backdrop">
     <div class="modal-card space-y-3 border-amber-500/60">
@@ -1265,6 +1286,7 @@
           <div>
             <span class="text-slate-400 block mb-1">Default Fallback HandyPay Link (Used if an individual emblem has no link set)</span>
             <input id="set-handypay-url" type="url" placeholder="https://pay.handypay.com/your-fallback-link" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" />
+            <span class="text-emerald-300/80 text-[11px] block mt-1 leading-snug">Multi-quantity checkouts automatically use the HandyPay Sessions API when this site is hosted on Netlify with HANDYPAY_API_KEY configured (see SETUP-HANDYPAY.md) — the hosted page then shows the exact ×N total. This static link stays as the fallback.</span>
           </div>
           <div>
             <span class="text-slate-400 block mb-1">Site Admin Passcode</span>
@@ -1283,6 +1305,12 @@
     const BUCKET_NAME = "collage-media";
     const REPORT_EMAIL_TARGET = "admin@karatechnix.com";
     const PENDING_HP_STORAGE_KEY = "sanctuary_pending_handypay_checkout";
+    // HandyPay Sessions API: checkouts are created server-side by the Netlify
+    // function (netlify/functions/handypay.js) so the hosted HandyPay page
+    // charges the exact quantity × unit-price total. The API key lives ONLY in
+    // the function's HANDYPAY_API_KEY env var — never in this browser bundle.
+    const HANDYPAY_FN_ENDPOINT = "/.netlify/functions/handypay";
+    const HANDYPAY_VERIFIED_SESSIONS_KEY = "sanctuary_verified_handypay_sessions";
 
     const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes("YOUR_"))
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -1418,6 +1446,7 @@
     let synthCtx = null;
     let synthActive = false;
     let pendingCheckout = null;
+    let verifyCheckout = null;
     let exchangeSourceOrder = null;
     let pendingShopTabAfterOwnerPref = "catalog";
     let shopSession = { role: "guest", ownerDelivery: "basket" };
@@ -3961,6 +3990,17 @@
       return qty > 1 ? `${base} ×${qty} · $${total}` : `${base} $${unit}`;
     }
 
+    // Split a checkout total across N unit rows in whole cents, remainder
+    // spread over the first rows — used when the recorded total differs from
+    // quantity × unit price (e.g. a fixed-price HandyPay link charged fewer
+    // units) so the register always sums exactly to the money received.
+    function distributeAmount(total, n) {
+      const cents = Math.round(Number(total) * 100);
+      const base = Math.floor(cents / n);
+      const remainder = cents - base * n;
+      return Array.from({ length: n }, (_, i) => Number(((base + (i < remainder ? 1 : 0)) / 100).toFixed(2)));
+    }
+
     function openItemPreviewModal(item) {
       const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       const isBackdrop = String(item.category || "").toLowerCase() === "backdrop";
@@ -4177,6 +4217,137 @@
       logActivity("credit_redeemed", `${currentUser.email} redeemed $${totalDue.toFixed(2)} Store Credit for ${quantity} × "${item.name}"`);
     }
 
+    // ---- HandyPay Sessions API (server-created hosted checkouts) -------------
+    // Preferred payment path when the app is hosted on Netlify with
+    // HANDYPAY_API_KEY configured: the server function creates a checkout
+    // session with the exact quantity × unit-price amount, so the hosted
+    // HandyPay page shows the multiplied total (fixing the single-unit
+    // display of static payment links). Static links remain as fallback.
+    function handyPayApiAvailable() {
+      // The function runs on the same origin as the deployed app; unreachable
+      // from file:// previews, where we fall back to static links/sandbox.
+      return window.location.protocol === "http:" || window.location.protocol === "https:";
+    }
+
+    async function handyPayApiCall(action, payload) {
+      const res = await fetch(`${HANDYPAY_FN_ENDPOINT}?action=${encodeURIComponent(action)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload || {})
+      });
+      let data = null;
+      try { data = await res.json(); } catch { /* proxy error page / non-JSON */ }
+      if (!res.ok || !data || data.ok === false) {
+        throw new Error((data && data.error && data.error.message) || `HandyPay server function returned HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function createHandyPaySession(checkout) {
+      const { item, exchangeFrom } = checkout;
+      const qty = clampQty(checkout.quantity);
+      const cents = Math.round(Number(checkout.amountDue) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) throw new Error("Checkout total must be positive");
+      // Inline line item: the hosted page prices exactly what the app computed.
+      const label = exchangeFrom
+        ? `Exchange upgrade — ${item.name}`
+        : (qty > 1 ? `${qty} × ${item.name}` : item.name);
+      // Return to THIS page (preserving ?room= and any state), with the
+      // {CHECKOUT_SESSION_ID} placeholder HandyPay expands on redirect.
+      // searchParams would percent-encode the braces, so a sentinel is set
+      // and swapped for the literal placeholder — the JSON body must carry
+      // the raw template exactly as documented.
+      const backUrl = (marker) => {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("hp");
+        u.searchParams.delete("session_id");
+        u.searchParams.set("hp", marker);
+        return u;
+      };
+      const successStr = (() => {
+        const u = backUrl("1");
+        u.searchParams.set("session_id", "HP_SESSION_PLACEHOLDER");
+        return u.toString().replace("session_id=HP_SESSION_PLACEHOLDER", "session_id={CHECKOUT_SESSION_ID}");
+      })();
+      const cancelUrl = backUrl("0");
+      const buyerEmail = currentUser?.email && !String(currentUser.email).startsWith("local_") ? currentUser.email : "";
+      return handyPayApiCall("create-session", {
+        name: label,
+        amount: cents,
+        currency: "USD",
+        quantity: qty,
+        success_url: successStr,
+        cancel_url: cancelUrl.toString(),
+        customer_email: buyerEmail || undefined,
+        metadata: {
+          hall_key: getHallKey(),
+          sku: String(item.sku || item.id),
+          item_name: item.name,
+          quantity: String(qty),
+          unit_price_cents: String(Math.round(Number(checkout.unitPrice || item.price_usd) * 100)),
+          amount_due_cents: String(cents),
+          buyer_role: checkout.isOwnerVerified ? "owner" : "guest",
+          destination: checkout.destinationMode,
+          donor_name: String(checkout.donorName || "").slice(0, 120),
+          note: String(checkout.note || "").slice(0, 300),
+          app_group_ref: checkout.groupRef || ""
+        }
+      });
+    }
+
+    async function verifyHandyPaySession(sessionId) {
+      const data = await handyPayApiCall("verify-session", { id: sessionId });
+      return {
+        status: String(data.status || "unknown"),
+        // amountTotal arrives in cents; the app works in major units.
+        amountTotal: data.amountTotal != null ? Number(data.amountTotal) / 100 : null,
+        currency: data.currency || "USD",
+        metadata: data.metadata || {}
+      };
+    }
+
+    function markHandyPaySessionProcessed(sessionId) {
+      try {
+        const done = JSON.parse(localStorage.getItem(HANDYPAY_VERIFIED_SESSIONS_KEY) || "[]");
+        if (!done.includes(sessionId)) {
+          done.push(sessionId);
+          safeLocalStorageSet(HANDYPAY_VERIFIED_SESSIONS_KEY, JSON.stringify(done.slice(-50)));
+        }
+      } catch { /* quota/privacy mode — dedup stays best-effort */ }
+    }
+
+    // Rebuild a minimal checkout from the session metadata stored server-side
+    // at creation time — used when the buyer closed the tab or storage was
+    // cleared before returning, so the paid session can still be recorded.
+    function reconstructCheckoutFromSession(metadata) {
+      const sku = String(metadata.sku || "");
+      const unitCents = Number(metadata.unit_price_cents);
+      const item = getShopCatalog().find(c => String(c.sku || c.id) === sku)
+        || {
+          id: sku || "handypay-item", sku,
+          name: metadata.item_name || "HandyPay Emblem",
+          category: "General", tier: "Standard",
+          price_usd: Number.isFinite(unitCents) && unitCents > 0 ? unitCents / 100 : 0,
+          src: "", w: 160, h: 160
+        };
+      return {
+        hall_key: metadata.hall_key || getHallKey(),
+        owner_user_id: state.owner_user_id || null,
+        item,
+        donorName: metadata.donor_name || "HandyPay Donor",
+        note: metadata.note || "",
+        amountDue: Number(metadata.amount_due_cents || 0) / 100,
+        unitPrice: Number.isFinite(unitCents) && unitCents > 0 ? unitCents / 100 : Number(item.price_usd),
+        quantity: clampQty(parseInt(metadata.quantity, 10) || 1),
+        exchangeFrom: null,
+        isOwnerVerified: metadata.buyer_role === "owner" && isVerifiedHallOwner(),
+        destinationMode: metadata.destination === "auto_place" ? "auto_place" : "basket",
+        targetBaseUrl: "",
+        groupRef: metadata.app_group_ref || undefined,
+        created_at: new Date().toISOString()
+      };
+    }
+
     function buildHandyPayRedirectUrl(baseUrl, { item, donorName, note, amountDue, isOwnerVerified, destinationMode, quantity }) {
       try {
         const url = new URL(baseUrl);
@@ -4184,6 +4355,11 @@
         url.searchParams.set("item", qty > 1 ? `${qty} × ${item.name}` : item.name);
         url.searchParams.set("sku", item.sku || item.id);
         url.searchParams.set("qty", String(qty));
+        // Platform prefill aliases: Stripe-style Payment Links honor
+        // "quantity" when "Let customers adjust quantity" is enabled on the
+        // link; "total" mirrors "amount" for generic dynamic-amount gateways.
+        url.searchParams.set("quantity", String(qty));
+        url.searchParams.set("total", amountDue.toFixed(2));
         url.searchParams.set("amount", amountDue.toFixed(2));
         url.searchParams.set("currency", "USD");
         url.searchParams.set("hall", getHallKey());
@@ -4198,7 +4374,7 @@
       }
     }
 
-    function startHandyPayCheckout(item, exchangeFrom, qty = 1) {
+    async function startHandyPayCheckout(item, exchangeFrom, qty = 1) {
       const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       const defaultSender = isOwnerVerified ? "Verified Hall Owner" : "Guest Visitor";
       const donorName = document.getElementById("donor-name-inp").value.trim() || defaultSender;
@@ -4227,10 +4403,33 @@
         isOwnerVerified,
         destinationMode,
         targetBaseUrl,
+        groupRef: "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
         created_at: new Date().toISOString()
       };
 
       const qtyTag = quantity > 1 ? ` ×${quantity}` : "";
+
+      // Preferred path: server-created HandyPay Checkout Session. The hosted
+      // page then charges the exact amount computed here (multi-unit purchases
+      // show the multiplied total instead of the static link's fixed price).
+      if (handyPayApiAvailable()) {
+        try {
+          const session = await createHandyPaySession(pendingCheckout);
+          if (!session || !session.url) throw new Error("HandyPay did not return a hosted checkout URL");
+          pendingCheckout.sessionId = session.sessionId;
+          pendingCheckout.launchUrl = session.url;
+          localStorage.setItem(PENDING_HP_STORAGE_KEY, JSON.stringify(pendingCheckout));
+          showPendingHandyPayBanner(pendingCheckout);
+          logActivity("handypay_session_redirect", `Redirecting to HandyPay session ${session.sessionId} for "${item.name}"${qtyTag} ($${amountDue.toFixed(2)})`);
+          setStatus(`Redirecting to HandyPay for ${item.name}${qtyTag}...`);
+          window.location.href = session.url;
+          return;
+        } catch (err) {
+          logActivity("handypay_session_fallback", `Session API unavailable (${err.message}) — using static link/sandbox fallback for "${item.name}"`);
+          setStatus(`HandyPay sessions unavailable (${err.message}) — using link fallback.`);
+          // Fall through to static link / sandbox confirmation below.
+        }
+      }
 
       if (targetBaseUrl) {
         const launchUrl = buildHandyPayRedirectUrl(targetBaseUrl, pendingCheckout);
@@ -4279,10 +4478,160 @@
     async function finalizeReturnedHandyPayOrder() {
       const raw = localStorage.getItem(PENDING_HP_STORAGE_KEY);
       if (!raw) return;
-      pendingCheckout = JSON.parse(raw);
-      localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+      let checkout = null;
+      try { checkout = JSON.parse(raw); } catch { localStorage.removeItem(PENDING_HP_STORAGE_KEY); return; }
+      pendingCheckout = checkout;
+      // Checkout Sessions: "Confirm" re-checks the payment server-side; a
+      // paid session records automatically. Static links keep the manual
+      // reconciliation step (a fixed-price link may charge one unit only).
+      if (checkout.sessionId) {
+        document.getElementById("handypay-return-banner").classList.add("hidden");
+        try {
+          const result = await verifyHandyPaySession(checkout.sessionId);
+          if (result.status === "paid") {
+            if (result.amountTotal != null && Math.abs(result.amountTotal - Number(checkout.amountDue)) > 0.005) {
+              checkout.amountDue = result.amountTotal; // ledger follows what HandyPay actually charged
+            }
+            markHandyPaySessionProcessed(checkout.sessionId);
+            localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+            pendingCheckout = null;
+            await completeOrderRecord(checkout, "HandyPay Checkout Session", "");
+            logActivity("handypay_session_paid", `Session ${checkout.sessionId} verified paid — order recorded`);
+            return;
+          }
+          showPendingHandyPayBanner(checkout);
+          document.getElementById("hp-return-text").textContent =
+            `HandyPay reports this checkout as "${result.status}". If you completed the payment, click Confirm to re-check.`;
+          setStatus(`HandyPay payment status: ${result.status}. Confirm once paid.`);
+        } catch (err) {
+          showPendingHandyPayBanner(checkout);
+          setStatus(`HandyPay verification failed: ${err.message} — Confirm retries.`);
+        }
+        return;
+      }
+      // Don't record blindly — the hosted HandyPay link may have charged a
+      // different total than the app expected (fixed-price links charge one
+      // unit). Open the reconciliation step first; storage is cleared only
+      // once the order is actually recorded.
+      openHandyPayVerifyModal(checkout);
+    }
+
+    // HandyPay Checkout Session return: when the hosted page redirects back
+    // with ?hp=1&session_id=cs_..., verify the payment server-side and record
+    // automatically — no manual amount reconciliation is needed because the
+    // session charged the exact quantity × unit-price total the app computed.
+    async function maybeHandleHandyPaySessionReturn() {
+      const hpFlag = urlParams.get("hp");
+      if (hpFlag === null) return;
+
+      // Strip the return markers immediately so refreshing or sharing this
+      // URL never re-triggers verification.
+      try {
+        const clean = new URL(window.location.href);
+        clean.searchParams.delete("hp");
+        clean.searchParams.delete("session_id");
+        history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+      } catch { /* very old browsers — harmless */ }
+
+      const banner = document.getElementById("handypay-return-banner");
+
+      // User pressed Cancel / back on the hosted checkout page.
+      if (hpFlag === "0") {
+        const hadPending = Boolean(localStorage.getItem(PENDING_HP_STORAGE_KEY));
+        localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+        banner.classList.add("hidden");
+        logActivity("handypay_session_cancel", "HandyPay checkout session canceled by user");
+        setStatus(hadPending ? "HandyPay checkout canceled — nothing was charged." : "Back from HandyPay (checkout canceled).");
+        return;
+      }
+
+      const sid = urlParams.get("session_id");
+      if (!sid) return;
+
+      let pending = null;
+      try { pending = JSON.parse(localStorage.getItem(PENDING_HP_STORAGE_KEY) || "null"); } catch { pending = null; }
+
+      // Idempotency: never double-record the same session (refresh, reload,
+      // or returning after the order was already recorded on another tab).
+      let alreadyProcessed = false;
+      try { alreadyProcessed = JSON.parse(localStorage.getItem(HANDYPAY_VERIFIED_SESSIONS_KEY) || "[]").includes(sid); } catch { alreadyProcessed = false; }
+      if (alreadyProcessed && (!pending || pending.sessionId !== sid)) {
+        setStatus("This HandyPay payment was already recorded.");
+        return;
+      }
+
+      pendingCheckout = pending;
+      try {
+        setStatus("Verifying HandyPay payment…");
+        const result = await verifyHandyPaySession(sid);
+        if (result.status === "paid") {
+          const checkout = pending && pending.sessionId === sid
+            ? pending
+            : reconstructCheckoutFromSession(result.metadata);
+          if (!checkout) {
+            pendingCheckout = null;
+            banner.classList.remove("hidden");
+            document.getElementById("hp-return-text").textContent =
+              `HandyPay session ${sid} is paid, but this device has no matching checkout details. Please contact support with this session id.`;
+            return;
+          }
+          checkout.sessionId = sid;
+          if (result.amountTotal != null && Math.abs(result.amountTotal - Number(checkout.amountDue)) > 0.005) {
+            checkout.amountDue = result.amountTotal; // ledger follows what HandyPay actually charged
+          }
+          markHandyPaySessionProcessed(sid);
+          localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+          pendingCheckout = null;
+          banner.classList.add("hidden");
+          await completeOrderRecord(checkout, "HandyPay Checkout Session", "");
+          logActivity("handypay_session_paid", `Session ${sid} verified paid — order recorded automatically`);
+        } else {
+          // Not paid yet (async payment methods, abandoned checkout). Keep the
+          // pending checkout so "Confirm & Record" can re-check without a
+          // second charge — verification is free, payment already exists.
+          pendingCheckout = pending;
+          banner.classList.remove("hidden");
+          document.getElementById("hp-return-text").textContent =
+            `HandyPay reports this checkout as "${result.status}". If you completed the payment, click Confirm to re-check.`;
+          setStatus(`HandyPay payment status: ${result.status}. Confirm once paid.`);
+        }
+      } catch (err) {
+        pendingCheckout = pending;
+        banner.classList.remove("hidden");
+        document.getElementById("hp-return-text").textContent =
+          `Could not verify the HandyPay payment (${err.message}). If you paid, click Confirm to retry.`;
+        setStatus(`HandyPay verification failed: ${err.message}`);
+      }
+    }
+
+    function openHandyPayVerifyModal(checkout) {
+      verifyCheckout = checkout;
+      const quantity = clampQty(checkout.quantity);
+      const unitPrice = Number(checkout.unitPrice ?? checkout.item.price_usd);
+      document.getElementById("hv-summary").innerHTML = `
+        <div><strong>Emblem:</strong> ${escapeHtml(checkout.item.name)}${quantity > 1 ? ` — ${quantity} × $${unitPrice.toFixed(2)}` : ""}</div>
+        <div><strong>From:</strong> ${escapeHtml(checkout.donorName)}</div>
+        <div><strong>App Expected Total:</strong> $${Number(checkout.amountDue).toFixed(2)} USD</div>
+      `;
+      document.getElementById("hv-amount-inp").value = Number(checkout.amountDue).toFixed(2);
+      document.getElementById("handypay-verify-modal").classList.add("open");
+    }
+
+    function closeHandyPayVerifyModal() {
+      verifyCheckout = null;
+      document.getElementById("handypay-verify-modal").classList.remove("open");
+    }
+
+    async function recordVerifiedHandyPayOrder() {
+      if (!verifyCheckout) return;
+      const actual = Math.max(0, Number(document.getElementById("hv-amount-inp").value) || 0);
+      verifyCheckout.amountDue = Number(actual.toFixed(2));
+      document.getElementById("handypay-verify-modal").classList.remove("open");
       document.getElementById("handypay-return-banner").classList.add("hidden");
-      await completeOrderRecord(pendingCheckout, "HandyPay Hosted Link", "");
+      const checkout = verifyCheckout;
+      verifyCheckout = null;
+      localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+      await completeOrderRecord(checkout, "HandyPay Hosted Link", "");
     }
 
     function closeHandyPayModal() {
@@ -4451,8 +4800,16 @@
       // Multi-unit checkout: one payment, one order row per physical unit.
       // Each row carries the unit price and the shared batch reference, so
       // accounting totals stay exact and each unit is independently
-      // placeable / exchangeable / refundable.
-      const groupRef = "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      // placeable / exchangeable / refundable. If the recorded total differs
+      // from quantity × unit price (reconciled HandyPay charge), the actual
+      // total is distributed across the unit rows instead. The ref prefers
+      // the HandyPay Checkout Session id for exact dashboard traceability.
+      const groupRef = checkout.sessionId || checkout.groupRef
+        || "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      const exactMatch = exchangeFrom || quantity === 1 || Math.abs(amountDue - unitPrice * quantity) < 0.005;
+      const rowAmounts = exactMatch
+        ? Array.from({ length: quantity }, () => (exchangeFrom ? amountDue : unitPrice))
+        : distributeAmount(amountDue, quantity);
       for (let i = 0; i < quantity; i++) {
         await recordOrderAndLedger({
           room_id,
@@ -4462,11 +4819,11 @@
           payerEmail,
           note,
           item,
-          amountPaid: exchangeFrom ? amountDue : unitPrice,
+          amountPaid: rowAmounts[i],
           paymentMethod: "handypay",
           fulfillmentStatus: goesToBasket ? "in_basket" : "placed",
           txType: "SALE",
-          sharedRef: quantity > 1 ? groupRef : undefined,
+          sharedRef: groupRef,
           skipSync: i < quantity - 1
         });
       }
@@ -5661,6 +6018,13 @@
           localStorage.removeItem(PENDING_HP_STORAGE_KEY);
         }
       }
+
+      // Returning from a HandyPay Checkout Session (?hp=1&session_id=...):
+      // verify server-side and record automatically. Non-blocking so the Hall
+      // boot never stalls on payment verification.
+      maybeHandleHandyPaySessionReturn().catch(err =>
+        setStatus(`HandyPay return processing failed: ${err.message}`)
+      );
 
       if (settings.maintenanceBanner && isVisitorMode) {
         setStatus("Notice: Site maintenance/review mode active");
