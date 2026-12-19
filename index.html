@@ -963,6 +963,21 @@
 
       <p id="prev-desc" class="text-xs text-slate-200 leading-relaxed bg-slate-950 border border-slate-800 rounded p-3"></p>
 
+      <div id="prev-qty-row" class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded p-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-300 font-semibold">Quantity</span>
+          <div class="flex items-center border border-slate-700 rounded overflow-hidden">
+            <button type="button" id="prev-qty-minus" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold leading-none">−</button>
+            <input id="prev-qty-input" inputmode="numeric" value="1" class="w-10 text-center bg-slate-950 text-amber-200 text-xs py-1.5 outline-none" />
+            <button type="button" id="prev-qty-plus" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold leading-none">+</button>
+          </div>
+        </div>
+        <div class="text-right">
+          <div id="prev-unit-label" class="text-[11px] text-slate-400"></div>
+          <div id="prev-total-label" class="text-xs text-emerald-300 font-bold"></div>
+        </div>
+      </div>
+
       <div class="flex gap-2">
         <button id="prev-buy-btn" type="button" class="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
           Select &amp; Proceed to HandyPay
@@ -3930,8 +3945,25 @@
       if (tab === "accounting") renderOwnerWallet();
     }
 
+    // ---- Quantity helpers (multi-item single checkout) -----------------------
+    function clampQty(val) {
+      const n = parseInt(val, 10);
+      if (!Number.isFinite(n) || n < 1) return 1;
+      return Math.min(99, n);
+    }
+
+    function unitLabelFor(item, isOwnerVerified, qty) {
+      const base = isOwnerVerified
+        ? (shopSession.ownerDelivery === "auto_place" ? "Buy & Place" : "Buy to Basket")
+        : "Gift";
+      const unit = Number(item.price_usd).toFixed(2);
+      const total = (Number(item.price_usd) * qty).toFixed(2);
+      return qty > 1 ? `${base} ×${qty} · $${total}` : `${base} $${unit}`;
+    }
+
     function openItemPreviewModal(item) {
       const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
+      const isBackdrop = String(item.category || "").toLowerCase() === "backdrop";
       document.getElementById("prev-cat-tier").textContent = `${item.category} • ${item.tier} • $${Number(item.price_usd).toFixed(2)} USD`;
       document.getElementById("prev-name").textContent = item.name;
       const img = document.getElementById("prev-img");
@@ -3941,25 +3973,47 @@
       document.getElementById("prev-desc").textContent = item.description || "Commemorative 3D sanctuary emblem crafted for placement in Memorial Halls.";
 
       const buyBtn = document.getElementById("prev-buy-btn");
-      buyBtn.textContent = isOwnerVerified
-        ? `Pay with HandyPay ($${Number(item.price_usd).toFixed(2)})`
-        : `Gift This Emblem via HandyPay ($${Number(item.price_usd).toFixed(2)})`;
+      const creditBtn = document.getElementById("prev-credit-btn");
+
+      // Quantity stepper — Backdrops are one-per-Hall wall, so qty stays 1.
+      const qtyRow = document.getElementById("prev-qty-row");
+      const qtyInput = document.getElementById("prev-qty-input");
+      qtyInput.value = "1";
+      qtyRow.classList.toggle("hidden", isBackdrop);
+      const refreshPreviewQty = () => {
+        const q = clampQty(qtyInput.value);
+        qtyInput.value = q;
+        const total = (Number(item.price_usd) * q).toFixed(2);
+        document.getElementById("prev-unit-label").textContent = `$${Number(item.price_usd).toFixed(2)} each`;
+        document.getElementById("prev-total-label").textContent = `Total: $${total}`;
+        buyBtn.textContent = isOwnerVerified
+          ? (q > 1 ? `Pay with HandyPay — ${q} × ($${total})` : `Pay with HandyPay ($${total})`)
+          : (q > 1 ? `Gift This Emblem via HandyPay — ${q} × ($${total})` : `Gift This Emblem via HandyPay ($${total})`);
+        if (!creditBtn.classList.contains("hidden")) {
+          creditBtn.textContent = `Use Credit ($${total})`;
+        }
+      };
+      document.getElementById("prev-qty-minus").onclick = () => { qtyInput.value = clampQty(Number(qtyInput.value) - 1); refreshPreviewQty(); };
+      document.getElementById("prev-qty-plus").onclick = () => { qtyInput.value = clampQty(Number(qtyInput.value) + 1); refreshPreviewQty(); };
+      qtyInput.oninput = refreshPreviewQty;
+      qtyInput.onblur = refreshPreviewQty;
+      refreshPreviewQty();
+
       buyBtn.onclick = () => {
         closeItemPreviewModal();
-        startHandyPayCheckout(item, null);
+        startHandyPayCheckout(item, null, clampQty(qtyInput.value));
       };
 
-      const creditBtn = document.getElementById("prev-credit-btn");
       if (isOwnerVerified && ownerCreditBalance >= Number(item.price_usd)) {
         creditBtn.classList.remove("hidden");
-        creditBtn.textContent = `Use Credit ($${Number(item.price_usd).toFixed(2)})`;
         creditBtn.onclick = () => {
           closeItemPreviewModal();
-          purchaseWithStoreCredit(item);
+          purchaseWithStoreCredit(item, clampQty(qtyInput.value));
         };
       } else {
         creditBtn.classList.add("hidden");
       }
+      creditBtn.classList.toggle("hidden", !(isOwnerVerified && ownerCreditBalance >= Number(item.price_usd)));
 
       document.getElementById("item-preview-modal").classList.add("open");
     }
@@ -3980,6 +4034,7 @@
 
       getShopCatalog().filter(c => filter === "ALL" || c.category === filter).forEach(item => {
         const canUseCredit = isOwnerVerified && ownerCreditBalance >= Number(item.price_usd);
+        const isBackdropCard = String(item.category || "").toLowerCase() === "backdrop";
         const card = document.createElement("div");
         card.className = "catalog-card";
         card.innerHTML = `
@@ -3989,103 +4044,146 @@
               <span class="text-amber-300 font-semibold">${escapeHtml(item.tier)}</span>
             </div>
             <div class="preview-trigger h-24 bg-slate-950 rounded flex items-center justify-center p-2 mb-2 cursor-zoom-in relative">
-              <img src="${item.src}" alt="${escapeHtml(item.name)}" class="max-h-20 max-w-28 object-contain" />
+              <img alt="${escapeHtml(item.name)}" class="max-h-20 max-w-28 object-contain" />
               <span class="absolute bottom-1 right-1 bg-slate-900/90 text-amber-300 text-[10px] px-1.5 py-0.5 rounded border border-slate-700">🔍 Zoom</span>
             </div>
             <div class="font-bold text-slate-100 text-xs">${escapeHtml(item.name)}</div>
             <p class="text-[11px] text-slate-400 line-clamp-2 mt-0.5">${escapeHtml(item.description || "Commemorative sanctuary emblem.")}</p>
           </div>
           <div class="space-y-1.5 pt-1">
+            ${isBackdropCard
+              ? `<div class="text-[10px] text-slate-500 text-center">Wall Backdrop — one per Hall</div>`
+              : `<div class="flex items-center justify-between gap-1.5">
+                   <div class="flex items-center border border-slate-700 rounded overflow-hidden">
+                     <button type="button" class="qty-minus px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold leading-none">−</button>
+                     <input type="text" inputmode="numeric" value="1" class="qty-input w-8 text-center bg-slate-950 text-amber-200 text-[11px] py-1 outline-none" />
+                     <button type="button" class="qty-plus px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold leading-none">+</button>
+                   </div>
+                   <span class="qty-total text-[11px] text-emerald-300 font-semibold">Total: $${Number(item.price_usd).toFixed(2)}</span>
+                 </div>`}
             <div class="flex gap-1.5">
               <button type="button" class="inspect-btn px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] border border-slate-700">Details</button>
               <button type="button" class="buy-btn flex-1 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">
-                ${isOwnerVerified
-                  ? (shopSession.ownerDelivery === "auto_place" ? `Buy & Place $${item.price_usd.toFixed(2)}` : `Buy to Basket $${item.price_usd.toFixed(2)}`)
-                  : `Gift $${item.price_usd.toFixed(2)}`}
+                ${unitLabelFor(item, isOwnerVerified, 1)}
               </button>
             </div>
-            ${canUseCredit ? `<button type="button" class="credit-buy-btn w-full py-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded text-[11px]">★ Pay with Store Credit ($${item.price_usd.toFixed(2)})</button>` : ""}
+            ${canUseCredit ? `<button type="button" class="credit-buy-btn w-full py-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded text-[11px]">★ Pay with Store Credit ($${Number(item.price_usd).toFixed(2)})</button>` : ""}
           </div>
         `;
         card.querySelector(".preview-trigger").onclick = () => openItemPreviewModal(item);
         card.querySelector(".inspect-btn").onclick = () => openItemPreviewModal(item);
-        card.querySelector(".buy-btn").onclick = () => startHandyPayCheckout(item, null);
+        // Assign src via property — data-URI SVGs contain double quotes that
+        // would truncate an interpolated src="..." attribute.
+        card.querySelector(".preview-trigger img").src = item.src;
+
+        const qtyInputEl = card.querySelector(".qty-input");
+        const refreshCardTotals = () => {
+          const q = qtyInputEl ? clampQty(qtyInputEl.value) : 1;
+          if (qtyInputEl) qtyInputEl.value = q;
+          card.querySelector(".buy-btn").textContent = unitLabelFor(item, isOwnerVerified, q);
+          const tot = card.querySelector(".qty-total");
+          if (tot) tot.textContent = `Total: $${(Number(item.price_usd) * q).toFixed(2)}`;
+          const cb = card.querySelector(".credit-buy-btn");
+          if (cb) cb.textContent = `★ Pay with Store Credit ($${(Number(item.price_usd) * q).toFixed(2)})`;
+        };
+        if (qtyInputEl) {
+          card.querySelector(".qty-minus").onclick = () => { qtyInputEl.value = clampQty(Number(qtyInputEl.value) - 1); refreshCardTotals(); };
+          card.querySelector(".qty-plus").onclick = () => { qtyInputEl.value = clampQty(Number(qtyInputEl.value) + 1); refreshCardTotals(); };
+          qtyInputEl.oninput = refreshCardTotals;
+          qtyInputEl.onblur = refreshCardTotals;
+        }
+        card.querySelector(".buy-btn").onclick = () => startHandyPayCheckout(item, null, qtyInputEl ? clampQty(qtyInputEl.value) : 1);
         if (canUseCredit) {
-          card.querySelector(".credit-buy-btn").onclick = () => purchaseWithStoreCredit(item);
+          card.querySelector(".credit-buy-btn").onclick = () => purchaseWithStoreCredit(item, qtyInputEl ? clampQty(qtyInputEl.value) : 1);
         }
         grid.appendChild(card);
       });
     }
 
-    async function purchaseWithStoreCredit(item) {
+    async function purchaseWithStoreCredit(item, qty = 1) {
       if (!isVerifiedHallOwner()) return;
       const donorName = document.getElementById("donor-name-inp").value.trim() || "Hall Owner";
       const note = document.getElementById("donor-note-inp").value.trim();
       const fulfillment = shopSession.ownerDelivery === "auto_place" ? "placed" : "in_basket";
       const price = Number(item.price_usd);
+      const quantity = clampQty(qty);
+      const totalDue = Number((price * quantity).toFixed(2));
 
-      if (ownerCreditBalance < price) {
-        return setStatus("Insufficient store credit balance.");
+      if (ownerCreditBalance < totalDue) {
+        return setStatus(`Insufficient store credit balance — need $${totalDue.toFixed(2)} for ${quantity} × "${item.name}".`);
       }
 
       if (sb && !String(currentUser.id).startsWith("local_")) {
-        const { error } = await sb.rpc("redeem_credit_for_item", {
-          p_room_id: getHallKey(),
-          p_item_id: item.id,
-          p_item_sku: item.sku || item.id,
-          p_item_name: item.name,
-          p_item_category: item.category,
-          p_item_src: item.src,
-          p_item_w: item.w || 160,
-          p_item_h: item.h || 160,
-          p_price: price,
-          p_donor_name: donorName,
-          p_note: note,
-          p_fulfillment: fulfillment
-        });
-        if (error) {
-          return setStatus("Credit error: " + error.message);
+        // One atomic redemption per physical unit — each lands as its own
+        // order row so every unit can be placed/exchanged/refunded alone.
+        for (let i = 0; i < quantity; i++) {
+          const { error } = await sb.rpc("redeem_credit_for_item", {
+            p_room_id: getHallKey(),
+            p_item_id: item.id,
+            p_item_sku: item.sku || item.id,
+            p_item_name: item.name,
+            p_item_category: item.category,
+            p_item_src: item.src,
+            p_item_w: item.w || 160,
+            p_item_h: item.h || 160,
+            p_price: price,
+            p_donor_name: donorName,
+            p_note: note,
+            p_fulfillment: fulfillment
+          });
+          if (error) {
+            await refreshOwnerCreditBalance();
+            return setStatus(`Credit error after ${i} of ${quantity} item(s): ` + error.message);
+          }
         }
         await refreshOwnerCreditBalance();
         await syncRoomOrdersFromCloud();
       } else {
         const wallets = JSON.parse(localStorage.getItem("sanctuary_local_wallets") || "{}");
-        wallets[currentUser.email] = Math.max(0, ownerCreditBalance - price);
+        wallets[currentUser.email] = Math.max(0, ownerCreditBalance - totalDue);
         localStorage.setItem("sanctuary_local_wallets", JSON.stringify(wallets));
         ownerCreditBalance = wallets[currentUser.email];
-        await recordOrderAndLedger({
-          room_id: getHallKey(),
-          owner_user_id: state.owner_user_id || currentUser.id,
-          buyer_role: "owner",
-          donorName,
-          payerEmail: currentUser.email,
-          note,
-          item,
-          amountPaid: price,
-          paymentMethod: "store_credit",
-          fulfillmentStatus: fulfillment,
-          txType: "CREDIT_REDEEM"
-        });
+        for (let i = 0; i < quantity; i++) {
+          await recordOrderAndLedger({
+            room_id: getHallKey(),
+            owner_user_id: state.owner_user_id || currentUser.id,
+            buyer_role: "owner",
+            donorName,
+            payerEmail: currentUser.email,
+            note,
+            item,
+            amountPaid: price,
+            paymentMethod: "store_credit",
+            fulfillmentStatus: fulfillment,
+            txType: "CREDIT_REDEEM",
+            skipSync: true
+          });
+        }
+        await syncRoomOrdersFromCloud();
       }
 
       if (fulfillment === "placed") {
-        placeCatalogEmblemInWorld(item, donorName, note);
+        for (let i = 0; i < quantity; i++) {
+          placeCatalogEmblemInWorld(item, donorName, note, i, quantity);
+        }
         closeShopModal();
-        setStatus(`Placed "${item.name}" using Store Credit!`);
+        setStatus(quantity > 1 ? `Placed ${quantity} × "${item.name}" using Store Credit!` : `Placed "${item.name}" using Store Credit!`);
       } else {
         renderCatalog();
         renderRegisterBasket();
         switchShopTab("register");
-        setStatus(`Added "${item.name}" to Pickup Basket using Store Credit!`);
+        setStatus(quantity > 1 ? `Added ${quantity} × "${item.name}" to Pickup Basket using Store Credit!` : `Added "${item.name}" to Pickup Basket using Store Credit!`);
       }
-      logActivity("credit_redeemed", `${currentUser.email} redeemed $${price.toFixed(2)} Store Credit for "${item.name}"`);
+      logActivity("credit_redeemed", `${currentUser.email} redeemed $${totalDue.toFixed(2)} Store Credit for ${quantity} × "${item.name}"`);
     }
 
-    function buildHandyPayRedirectUrl(baseUrl, { item, donorName, note, amountDue, isOwnerVerified, destinationMode }) {
+    function buildHandyPayRedirectUrl(baseUrl, { item, donorName, note, amountDue, isOwnerVerified, destinationMode, quantity }) {
       try {
         const url = new URL(baseUrl);
-        url.searchParams.set("item", item.name);
+        const qty = clampQty(quantity);
+        url.searchParams.set("item", qty > 1 ? `${qty} × ${item.name}` : item.name);
         url.searchParams.set("sku", item.sku || item.id);
+        url.searchParams.set("qty", String(qty));
         url.searchParams.set("amount", amountDue.toFixed(2));
         url.searchParams.set("currency", "USD");
         url.searchParams.set("hall", getHallKey());
@@ -4100,13 +4198,16 @@
       }
     }
 
-    function startHandyPayCheckout(item, exchangeFrom) {
+    function startHandyPayCheckout(item, exchangeFrom, qty = 1) {
       const isOwnerVerified = isVerifiedHallOwner() && shopSession.role === "owner";
       const defaultSender = isOwnerVerified ? "Verified Hall Owner" : "Guest Visitor";
       const donorName = document.getElementById("donor-name-inp").value.trim() || defaultSender;
       const note = document.getElementById("donor-note-inp").value.trim();
+      // Exchanges swap one existing order row for one new item — always qty 1.
+      const quantity = exchangeFrom ? 1 : clampQty(qty);
+      const unitPrice = Number(item.price_usd);
       const oldPaid = exchangeFrom ? Number(exchangeFrom.amount_paid || 0) : 0;
-      const amountDue = exchangeFrom ? Math.max(0, Number((item.price_usd - oldPaid).toFixed(2))) : Number(item.price_usd);
+      const amountDue = exchangeFrom ? Math.max(0, Number((unitPrice - oldPaid).toFixed(2))) : Number((unitPrice * quantity).toFixed(2));
       const destinationMode = isOwnerVerified ? shopSession.ownerDelivery : "basket";
 
       const itemLink = (item.handypay_url || "").trim();
@@ -4120,6 +4221,8 @@
         donorName,
         note,
         amountDue,
+        unitPrice,
+        quantity,
         exchangeFrom,
         isOwnerVerified,
         destinationMode,
@@ -4127,13 +4230,15 @@
         created_at: new Date().toISOString()
       };
 
+      const qtyTag = quantity > 1 ? ` ×${quantity}` : "";
+
       if (targetBaseUrl) {
         const launchUrl = buildHandyPayRedirectUrl(targetBaseUrl, pendingCheckout);
         pendingCheckout.launchUrl = launchUrl;
         localStorage.setItem(PENDING_HP_STORAGE_KEY, JSON.stringify(pendingCheckout));
         showPendingHandyPayBanner(pendingCheckout);
-        logActivity("handypay_same_tab_redirect", `Redirecting to HandyPay for "${item.name}" ($${amountDue.toFixed(2)})`);
-        setStatus(`Redirecting to HandyPay for ${item.name}...`);
+        logActivity("handypay_same_tab_redirect", `Redirecting to HandyPay for "${item.name}"${qtyTag} ($${amountDue.toFixed(2)})`);
+        setStatus(`Redirecting to HandyPay for ${item.name}${qtyTag}...`);
         window.location.href = launchUrl;
         return;
       }
@@ -4141,7 +4246,7 @@
       document.getElementById("hp-summary").innerHTML = `
         <div><strong>Buyer Status:</strong> ${isOwnerVerified ? "Verified Hall Owner" : "Guest Visitor"}</div>
         <div><strong>Destination:</strong> ${destinationMode === "auto_place" ? "Auto-Place in Hall" : "Owner Pickup Basket"}</div>
-        <div><strong>Emblem:</strong> ${escapeHtml(item.name)}</div>
+        <div><strong>Emblem:</strong> ${escapeHtml(item.name)}${quantity > 1 ? ` — Quantity: ${quantity} × $${unitPrice.toFixed(2)}` : ""}</div>
         <div><strong>From:</strong> ${escapeHtml(donorName)}</div>
         ${note ? `<div><strong>Note:</strong> "${escapeHtml(note)}"</div>` : ""}
         <div class="text-amber-300 font-bold pt-1">Total Due: $${amountDue.toFixed(2)} USD</div>
@@ -4152,8 +4257,9 @@
 
     function showPendingHandyPayBanner(checkout) {
       const banner = document.getElementById("handypay-return-banner");
+      const qtyTag = clampQty(checkout.quantity) > 1 ? ` ×${clampQty(checkout.quantity)}` : "";
       document.getElementById("hp-return-text").textContent =
-        `HandyPay Checkout (${checkout.item.name} — $${Number(checkout.amountDue).toFixed(2)} USD): Click Confirm once paid, or use ← Back.`;
+        `HandyPay Checkout (${checkout.item.name}${qtyTag} — $${Number(checkout.amountDue).toFixed(2)} USD): Click Confirm once paid, or use ← Back.`;
       document.getElementById("hp-reopen-btn").classList.toggle("hidden", !checkout.launchUrl);
       banner.classList.remove("hidden");
     }
@@ -4184,7 +4290,7 @@
       document.getElementById("handypay-modal").classList.remove("open");
     }
 
-    function placeCatalogEmblemInWorld(item, donorName, note) {
+    function placeCatalogEmblemInWorld(item, donorName, note, spreadIndex = 0, spreadTotal = 1) {
       // Purchased Backdrops are applied to the Hall wall itself — no prop is
       // added. Works both for Owner auto-place buys and Basket placements.
       if (String(item.category || "").toLowerCase() === "backdrop") {
@@ -4197,14 +4303,27 @@
         setStatus(`Backdrop "${item.name}" applied to the Hall`);
         return;
       }
+      let px, py;
+      if (spreadTotal > 1) {
+        // Multi-unit purchases fan out symmetrically around the stage center
+        // (5 per row, further rows below) so 6 candles don't stack on one spot.
+        const col = spreadIndex % 5;
+        const row = Math.floor(spreadIndex / 5);
+        const perRow = Math.min(spreadTotal, 5);
+        px = 1120 + (col - (perRow - 1) / 2) * 120 + Math.round(Math.random() * 50 - 25);
+        py = 650 + row * 100 + Math.round(Math.random() * 50 - 25);
+      } else {
+        px = 1120 + Math.round(Math.random() * 80 - 40);
+        py = 650 + Math.round(Math.random() * 80 - 40);
+      }
       addItem({
         name: item.name,
         type: "image",
         src: item.src,
         w: item.w || 160,
         h: item.h || 160,
-        x: 1120 + Math.round(Math.random() * 80 - 40),
-        y: 650 + Math.round(Math.random() * 80 - 40),
+        x: px,
+        y: py,
         autoScale: true,
         reflection: true,
         hsTitle: `${item.name} — ${donorName}`,
@@ -4222,9 +4341,11 @@
     }
 
     async function recordOrderAndLedger({
-      room_id, owner_user_id, buyer_role, donorName, payerEmail, note, item, amountPaid, paymentMethod, fulfillmentStatus, txType
+      room_id, owner_user_id, buyer_role, donorName, payerEmail, note, item, amountPaid, paymentMethod, fulfillmentStatus, txType, sharedRef, skipSync
     }) {
-      const ref = "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      // Multi-unit buys pass one sharedRef so every unit row of the same
+      // payment is traceable as a single HandyPay transaction.
+      const ref = sharedRef || "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
       let insertedOrderId = "ord_" + Date.now();
 
       if (sb && room_id && !String(room_id).startsWith("draft")) {
@@ -4307,13 +4428,16 @@
       });
       localStorage.setItem("sanctuary_shop_ledger", JSON.stringify(localLedger));
 
-      await syncRoomOrdersFromCloud();
+      if (!skipSync) await syncRoomOrdersFromCloud();
     }
 
     async function completeOrderRecord(checkout, channel, payerEmail) {
-      const { item, donorName, note, amountDue, exchangeFrom, isOwnerVerified, destinationMode } = checkout;
+      const { item, donorName, note, exchangeFrom, isOwnerVerified, destinationMode } = checkout;
       const room_id = checkout.hall_key || getHallKey();
       const goesToBasket = !isOwnerVerified || destinationMode === "basket";
+      const quantity = exchangeFrom ? 1 : clampQty(checkout.quantity);
+      const unitPrice = Number(checkout.unitPrice ?? item.price_usd);
+      const amountDue = Number(checkout.amountDue);
 
       if (exchangeFrom && sb) {
         if (isOwnerVerified) {
@@ -4324,32 +4448,44 @@
         }
       }
 
-      await recordOrderAndLedger({
-        room_id,
-        owner_user_id: checkout.owner_user_id || state.owner_user_id || null,
-        buyer_role: isOwnerVerified ? "owner" : "guest",
-        donorName,
-        payerEmail,
-        note,
-        item,
-        amountPaid: amountDue,
-        paymentMethod: "handypay",
-        fulfillmentStatus: goesToBasket ? "in_basket" : "placed",
-        txType: "SALE"
-      });
+      // Multi-unit checkout: one payment, one order row per physical unit.
+      // Each row carries the unit price and the shared batch reference, so
+      // accounting totals stay exact and each unit is independently
+      // placeable / exchangeable / refundable.
+      const groupRef = "HP-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+      for (let i = 0; i < quantity; i++) {
+        await recordOrderAndLedger({
+          room_id,
+          owner_user_id: checkout.owner_user_id || state.owner_user_id || null,
+          buyer_role: isOwnerVerified ? "owner" : "guest",
+          donorName,
+          payerEmail,
+          note,
+          item,
+          amountPaid: exchangeFrom ? amountDue : unitPrice,
+          paymentMethod: "handypay",
+          fulfillmentStatus: goesToBasket ? "in_basket" : "placed",
+          txType: "SALE",
+          sharedRef: quantity > 1 ? groupRef : undefined,
+          skipSync: i < quantity - 1
+        });
+      }
       exchangeSourceOrder = null;
 
+      const qtyTag = quantity > 1 ? `${quantity} × ` : "";
       if (!goesToBasket && isOwnerVerified) {
-        placeCatalogEmblemInWorld(item, donorName, note);
+        for (let i = 0; i < quantity; i++) {
+          placeCatalogEmblemInWorld(item, donorName, note, i, quantity);
+        }
         closeShopModal();
-        logActivity("owner_purchase_placed", `${donorName} bought & auto-placed "${item.name}" ($${amountDue.toFixed(2)}) via ${channel}`);
-        setStatus(`Placed "${item.name}" in Sanctuary Hall`);
+        logActivity("owner_purchase_placed", `${donorName} bought & auto-placed "${item.name}"${quantity > 1 ? ` ×${quantity}` : ""} ($${amountDue.toFixed(2)}) via ${channel}`);
+        setStatus(`Placed ${qtyTag}"${item.name}" in Sanctuary Hall`);
       } else {
         updateHallMetaUI();
         renderRegisterBasket();
         openShopDirect("register");
-        logActivity(isOwnerVerified ? "owner_purchase_basket" : "guest_gift_basket", `${donorName} sent "${item.name}" ($${amountDue.toFixed(2)}) to Owner Pickup Basket via ${channel}`);
-        setStatus(`Sent "${item.name}" to Owner's Pickup Basket`);
+        logActivity(isOwnerVerified ? "owner_purchase_basket" : "guest_gift_basket", `${donorName} sent "${item.name}"${quantity > 1 ? ` ×${quantity}` : ""} ($${amountDue.toFixed(2)}) to Owner Pickup Basket via ${channel}`);
+        setStatus(`Sent ${qtyTag}"${item.name}" to Owner's Pickup Basket`);
       }
     }
 
@@ -4419,7 +4555,7 @@
         const isInBasket = o.fulfillment_status === "in_basket";
         row.innerHTML = `
           <div class="flex items-center gap-2.5">
-            <img src="${o.item.src}" class="w-10 h-10 object-contain bg-slate-950 rounded p-1" />
+            <img alt="${escapeHtml(o.item.name)}" class="w-10 h-10 object-contain bg-slate-950 rounded p-1" />
             <div>
               <div class="font-bold text-slate-100">${escapeHtml(o.item.name)} <span class="text-amber-300 font-normal">($${Number(o.amount_paid).toFixed(2)})</span></div>
               <div class="text-[11px] text-slate-400">From ${escapeHtml(o.donor_name)} (${escapeHtml(o.buyer_role)}) ${o.dedication_note ? `• "${escapeHtml(o.dedication_note)}"` : ""}</div>
@@ -4427,6 +4563,7 @@
           </div>
           <div class="action-slot flex items-center gap-1.5"></div>
         `;
+        row.querySelector("img").src = o.item.src;
         const slot = row.querySelector(".action-slot");
         if (isInBasket && canPlaceInHall) {
           const placeBtn = document.createElement("button");
@@ -5227,7 +5364,7 @@
         row.innerHTML = `
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <img src="${item.src}" class="w-8 h-8 object-contain bg-slate-950 rounded p-0.5 shrink-0" />
+              <img alt="${escapeHtml(item.name)}" class="w-8 h-8 object-contain bg-slate-950 rounded p-0.5 shrink-0" />
               <div class="min-w-0">
                 <div><strong>${escapeHtml(item.name)}</strong> • ${escapeHtml(item.category)} • $${Number(item.price_usd).toFixed(2)}</div>
                 <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.description || "No description")}</div>
@@ -5243,6 +5380,7 @@
             <button type="button" class="save-link-btn px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px] shrink-0">Save Link</button>
           </div>
         `;
+        row.querySelector("img").src = item.src;
         row.querySelector(".edit-btn").onclick = () => openAdminEditItemModal(idx);
         row.querySelector(".save-link-btn").onclick = () => {
           const val = row.querySelector(".hp-link-inp").value.trim();
