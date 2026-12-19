@@ -1,0 +1,9 @@
+# Memorial Sanctuary Hall — Netlify configuration
+#
+# Registers the netlify/functions folder as the site's Functions directory so
+# that netlify/functions/handypay.js gets deployed as the HandyPay payment
+# bridge. This file does NOT change your publish directory or any other
+# build setting — the site keeps deploying exactly as before.
+
+[functions]
+  directory = "netlify/functions"
