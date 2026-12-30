@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pets Paradise — Sweet Solace Memorials</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --ss-primary: #8b3dff;
+      --ss-primary-soft: rgba(139, 61, 255, 0.22);
+      --ss-gold: #f5c542;
+      --ss-gold-soft: rgba(245, 197, 66, 0.22);
+      --ss-glass-bg: rgba(16, 10, 28, 0.68);
+      --ss-glass-strong: rgba(12, 8, 22, 0.88);
+      --ss-border: rgba(245, 197, 66, 0.28);
+      --ss-text: #ffffff;
+      --ss-text-muted: rgba(255, 245, 220, 0.72);
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    input, textarea, select { user-select: text; -webkit-user-select: text; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #080612;
+      font-family: 'Inter', sans-serif;
+      color: var(--ss-text);
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
+
+    .glass {
+      background: var(--ss-glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--ss-border);
+      box-shadow: 0 10px 35px rgba(0, 0, 0, 0.45);
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+    .glass-strong {
+      background: var(--ss-glass-strong);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--ss-border);
+      box-shadow: 0 24px 65px rgba(0, 0, 0, 0.68);
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    .accent-text { color: var(--ss-gold); }
+    .muted-text { color: var(--ss-text-muted); }
+
+    .btn-pill {
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      border: 1px solid transparent;
+    }
+    .btn-pill:hover {
+      background: var(--ss-primary-soft);
+      border-color: var(--ss-gold);
+      transform: translateY(-1px);
+    }
+    .btn-pill.active {
+      background: var(--ss-primary-soft);
+      border-color: var(--ss-gold);
+      color: var(--ss-gold);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #f5c542 0%, #d49b24 100%);
+      color: #120d06;
+      box-shadow: 0 6px 20px rgba(245, 197, 66, 0.28);
+      transition: all 0.22s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+    .btn-purple {
+      background: linear-gradient(135deg, var(--ss-primary) 0%, #5b21b6 100%);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      transition: all 0.22s ease;
+    }
+    .btn-purple:hover { filter: brightness(1.12); transform: translateY(-1px); }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: var(--ss-gold-soft); border-radius: 999px; }
+
+    .drawer-panel {
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .drawer-hidden-right { opacity: 0; pointer-events: none; transform: translateX(28px); }
+    .drawer-hidden-left { opacity: 0; pointer-events: none; transform: translateX(-28px); }
+    #hover-tooltip { transition: opacity 0.15s ease; pointer-events: none; }
+    #toast { transition: opacity 0.3s ease, transform 0.3s ease; }
+    @keyframes pulse-soft { 0%, 100% { opacity: 0.78; } 50% { opacity: 1; } }
+    .pulse-soft { animation: pulse-soft 2.8s ease-in-out infinite; }
+  </style>
+
+  <!-- Three.js r128 & OrbitControls (works both on file:// and https://) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Loading Screen -->
+  <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#090612] transition-opacity duration-700">
+    <div class="w-12 h-12 rounded-full border-2 border-[#f5c542]/20 border-t-[#f5c542] animate-spin mb-5"></div>
+    <h1 class="font-serif text-4xl font-semibold text-[#f5c542] tracking-wide">Pets Paradise</h1>
+    <p class="text-[11px] uppercase tracking-[0.28em] text-white/60 mt-2">by Sweet Solace Memorials</p>
+  </div>
+
+  <!-- Top HUD Header -->
+  <header class="fixed top-0 left-0 right-0 z-20 flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6 pointer-events-none">
+    <!-- Branding Card -->
+    <div class="glass rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 pointer-events-auto flex items-center gap-3">
+      <div class="h-10 w-10 rounded-full flex items-center justify-center border border-[#f5c542]/60 shadow-inner" style="background: var(--ss-primary-soft);">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 accent-text">
+          <path d="M12 13.5c-2.3 0-4.6 1.5-5.1 3.7-.4 1.6.9 3.1 2.6 2.8.8-.1 1.7-.4 2.5-.4s1.7.3 2.5.4c1.7.3 3-1.2 2.6-2.8-.5-2.2-2.8-3.7-5.1-3.7zM6.8 11.4c1.1-.1 1.9-1.2 1.7-2.4-.2-1.3-1.2-2.2-2.3-2-1.1.1-1.9 1.2-1.7 2.4.2 1.3 1.2 2.2 2.3 2zm3.2-3.7c1.2-.1 2.1-1.4 1.9-2.8-.2-1.5-1.3-2.5-2.5-2.4-1.2.1-2.1 1.4-1.9 2.8.2 1.5 1.3 2.5 2.5 2.4zm4 0c1.2.1 2.3-.9 2.5-2.4.2-1.4-.7-2.7-1.9-2.8-1.2-.1-2.3.9-2.5 2.4-.2 1.4.7 2.7 1.9 2.8zm3.2 3.7c1.1.2 2.1-.7 2.3-2 .2-1.2-.6-2.3-1.7-2.4-1.1-.2-2.1.7-2.3 2-.2 1.2.6 2.3 1.7 2.4z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-serif text-xl sm:text-2xl font-bold tracking-wide accent-text leading-none">Pets Paradise</h1>
+        <p class="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-white/75 mt-1">by Sweet Solace Memorials</p>
+      </div>
+    </div>
+
+    <!-- Top Right Controls -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <!-- Visit Site Shop Button (Available to Guests & Admins) -->
+      <button id="btn-open-shop" class="btn-purple rounded-full px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+          <line x1="3" y1="6" x2="21" y2="6"/>
+          <path d="M16 10a4 4 0 0 1-8 0"/>
+        </svg>
+        <span>Visit Site Shop</span>
+      </button>
+
+      <!-- Door Toggle -->
+      <button id="btn-toggle-doors" class="glass btn-pill rounded-full px-4 py-2.5 text-xs sm:text-sm font-medium text-white flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="4" y="3" width="16" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/>
+          <circle cx="9.5" cy="12" r="0.8" fill="currentColor"/><circle cx="14.5" cy="12" r="0.8" fill="currentColor"/>
+        </svg>
+        <span id="door-btn-label">Open Doors</span>
+      </button>
+
+      <!-- Themes & Settings Button -->
+      <button id="btn-open-settings" class="glass btn-pill rounded-full px-3.5 py-2.5 text-xs sm:text-sm font-medium text-white flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span class="hidden sm:inline">Themes &amp; Settings</span>
+      </button>
+
+      <!-- Site Admin Portal Button (Visible ONLY when signed in as Creator/Admin) -->
+      <button id="btn-open-admin" class="hidden glass btn-pill rounded-full px-3.5 py-2.5 text-xs sm:text-sm font-semibold border border-[#f5c542]/60 accent-text flex items-center gap-1.5">
+        <span>🛡️</span><span class="hidden sm:inline">Site-Admin</span>
+      </button>
+
+      <!-- Creator / Admin Login / Sign Out Button -->
+      <button id="btn-auth-trigger" class="glass btn-pill rounded-full px-3.5 py-2.5 text-xs sm:text-sm font-medium text-white flex items-center gap-1.5">
+        <span id="auth-btn-icon">🔐</span>
+        <span id="auth-btn-label" class="hidden sm:inline">Creator Login</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Prominent Visitor Gift Banner (hidden when signed in as Creator/Admin) -->
+  <div id="visitor-gift-banner" class="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+    <div class="glass rounded-full px-4 sm:px-5 py-2 text-[11px] sm:text-xs text-white/90 flex items-center gap-2 shadow-lg border border-[#f5c542]/40">
+      <span>🎁</span>
+      <span>
+        You may gift this memorial from the
+        <a href="#shop" id="link-gift-shop" class="accent-text font-semibold underline decoration-[#f5c542]/70 underline-offset-2 hover:brightness-125 transition">Shop</a>
+      </span>
+    </div>
+  </div>
+
+  <!-- Bottom Camera Controls & Hint -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center gap-2.5 p-4 sm:p-6 pointer-events-none">
+    <div class="glass rounded-full p-1.5 flex items-center gap-1 pointer-events-auto">
+      <button data-cam="garden" class="btn-pill active rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-medium text-white/90">Garden View</button>
+      <button data-cam="cabinet" class="btn-pill rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-medium text-white/90">Cabinet Close-Up</button>
+      <button data-cam="pond" class="btn-pill rounded-full px-3.5 sm:px-4 py-1.5 text-xs font-medium text-white/90">Pond View</button>
+    </div>
+    <div id="footer-hint" class="glass rounded-full px-4 py-1.5 text-[11px] sm:text-xs text-white/80 tracking-wide pulse-soft">
+      Click doors to open &bull; Click keepsakes to read tribute &bull; Drag to orbit &bull; Scroll to zoom
+    </div>
+  </footer>
+
+  <!-- Dynamic Hover Label -->
+  <div id="hover-tooltip" class="fixed z-30 opacity-0 glass rounded-lg px-3 py-1.5 text-xs text-white whitespace-nowrap shadow-lg">Tooltip</div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 opacity-0 -translate-y-2 pointer-events-none glass-strong rounded-full px-5 py-2 text-xs font-medium accent-text">Saved</div>
+
+  <!-- =========================================================================
+       LEFT DRAWER: THEMES & SETTINGS PANEL
+       ========================================================================= -->
+  <aside id="settings-drawer" class="drawer-panel drawer-hidden-left fixed top-4 left-4 bottom-4 z-40 w-[calc(100%-2rem)] max-w-sm glass-strong rounded-3xl flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+      <div>
+        <span class="text-[10px] uppercase tracking-widest accent-text font-semibold">Customize Experience</span>
+        <h2 class="font-serif text-2xl text-white leading-tight mt-0.5">Themes &amp; Settings</h2>
+      </div>
+      <button id="btn-close-settings" class="w-9 h-9 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto custom-scroll px-6 py-5 space-y-6">
+      <div>
+        <label class="block text-xs uppercase tracking-wider muted-text mb-2.5 font-semibold">Time of Day</label>
+        <div id="time-of-day-grid" class="grid grid-cols-2 gap-2"></div>
+      </div>
+
+      <div>
+        <label class="block text-xs uppercase tracking-wider muted-text mb-2.5 font-semibold">Brand Color Scheme</label>
+        <div id="scheme-list" class="space-y-2"></div>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-white">Ambient Garden Audio</p>
+            <p class="text-[11px] muted-text">Wind chimes, crickets &amp; soft piano</p>
+          </div>
+          <button id="btn-audio-toggle" class="px-3.5 py-1.5 rounded-full text-xs font-semibold border border-white/20 bg-white/5 hover:bg-white/15 transition">Off</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-[11px] muted-text w-12">Volume</span>
+          <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.65" class="flex-1 accent-[#f5c542]" />
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <label class="block text-xs uppercase tracking-wider muted-text font-semibold">Scene Controls</label>
+        <div class="flex items-center justify-between p-3.5 rounded-xl bg-white/5 border border-white/10">
+          <span class="text-xs font-medium">Fireflies &amp; Particles</span>
+          <button id="btn-toggle-fireflies" class="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#f5c542]/20 border border-[#f5c542]/60 accent-text transition">Shown</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btn-settings-doors" class="py-2.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/15 border border-white/15 transition">Toggle Doors</button>
+          <button id="btn-reset-camera" class="py-2.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/15 border border-white/15 transition">Reset Camera</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       RIGHT DRAWER: KEEPSAKE TRIBUTE (ADMIN EDIT / VISITOR READ-ONLY)
+       ========================================================================= -->
+  <aside id="tribute-modal" class="drawer-panel drawer-hidden-right fixed top-4 right-4 bottom-4 z-40 w-[calc(100%-2rem)] max-w-md glass-strong rounded-3xl flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+      <div>
+        <span id="modal-slot-badge" class="text-[10px] uppercase tracking-widest accent-text font-semibold">Shelf Slot 1</span>
+        <h2 id="modal-title" class="font-serif text-2xl text-white leading-tight mt-0.5">Place a Keepsake</h2>
+      </div>
+      <button id="btn-close-modal" class="w-9 h-9 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Read-Only Visitor View -->
+    <div id="visitor-tribute-view" class="hidden flex-1 overflow-y-auto custom-scroll px-6 py-6 space-y-4">
+      <div class="rounded-2xl p-5 bg-white/5 border border-white/10 text-center space-y-3">
+        <div id="visitor-photo-wrap" class="hidden w-32 h-36 mx-auto rounded-xl overflow-hidden border border-[#f5c542]/50">
+          <img id="visitor-photo-img" src="" alt="Pet portrait" class="w-full h-full object-cover" />
+        </div>
+        <div id="visitor-emoji" class="text-4xl">🐾</div>
+        <h3 id="visitor-name" class="font-serif text-3xl accent-text"></h3>
+        <p id="visitor-dates" class="text-xs uppercase tracking-widest muted-text"></p>
+        <p id="visitor-note" class="text-sm text-white/85 leading-relaxed pt-2 border-t border-white/10"></p>
+      </div>
+      <p class="text-[11px] muted-text text-center">Only signed-in Creators/Admins can modify or remove keepsakes in Pets Paradise.</p>
+    </div>
+
+    <!-- Authenticated Creator/Admin Edit View -->
+    <div id="admin-tribute-form" class="flex-1 overflow-y-auto custom-scroll px-6 py-5 space-y-5">
+      <div>
+        <div class="flex items-center justify-between mb-2.5">
+          <label class="text-xs uppercase tracking-wider muted-text font-semibold">Select Keepsake</label>
+          <span class="text-[10px] accent-text">Starter &amp; Shop Items</span>
+        </div>
+        <div id="type-grid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+
+      <div id="locked-item-banner" class="hidden rounded-2xl p-3.5 border border-[#f5c542]/45 flex items-center justify-between gap-3" style="background: var(--ss-primary-soft);">
+        <div>
+          <p class="text-xs font-semibold accent-text">Sweet Solace Shop Item</p>
+          <p id="locked-item-desc" class="text-[11px] text-white/80 mt-0.5">Unlock this specialty keepsake to place it.</p>
+        </div>
+        <button id="btn-unlock-from-modal" type="button" class="btn-gold px-3.5 py-2 rounded-xl text-[11px] font-bold shrink-0">Open Shop</button>
+      </div>
+
+      <div>
+        <label class="block text-xs uppercase tracking-wider muted-text mb-2 font-semibold">Color / Finish</label>
+        <div id="color-swatches" class="flex flex-wrap gap-2.5"></div>
+      </div>
+
+      <div id="photo-upload-section" class="hidden space-y-2.5">
+        <label class="block text-xs uppercase tracking-wider muted-text font-semibold">Pet Photo</label>
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/15">
+          <div class="w-16 h-16 rounded-xl overflow-hidden bg-black/50 border border-white/20 flex items-center justify-center shrink-0">
+            <img id="photo-preview-img" src="" alt="Preview" class="w-full h-full object-cover hidden" />
+            <svg id="photo-placeholder-icon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <label for="photo-file-input" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-[#f5c542]/40 text-xs font-medium accent-text cursor-pointer transition">Upload Photo</label>
+            <input id="photo-file-input" type="file" accept="image/*" class="hidden" />
+            <p class="text-[11px] muted-text mt-1.5">JPG, PNG or WebP — framed inside the 3D cabinet.</p>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label for="input-pet-name" class="block text-xs uppercase tracking-wider muted-text mb-1.5 font-semibold">Pet's Name</label>
+        <input id="input-pet-name" type="text" maxlength="40" placeholder="e.g., Bella, Oliver, Luna…" class="w-full rounded-xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#f5c542] transition" />
+      </div>
+      <div>
+        <label for="input-dates" class="block text-xs uppercase tracking-wider muted-text mb-1.5 font-semibold">Dates Remembered</label>
+        <input id="input-dates" type="text" maxlength="40" placeholder="e.g., 2012 – 2026" class="w-full rounded-xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#f5c542] transition" />
+      </div>
+      <div>
+        <label for="input-note" class="block text-xs uppercase tracking-wider muted-text mb-1.5 font-semibold">Tribute Message</label>
+        <textarea id="input-note" rows="3" maxlength="240" placeholder="Forever in our hearts, always by our side…" class="w-full rounded-xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#f5c542] transition resize-none"></textarea>
+      </div>
+    </div>
+
+    <div id="admin-tribute-footer" class="px-6 py-4 border-t border-white/10 flex items-center justify-between gap-3 bg-black/25">
+      <button id="btn-remove-keepsake" class="hidden px-4 py-2.5 rounded-xl text-xs font-medium text-rose-300 hover:bg-rose-500/15 border border-rose-400/25 transition">Remove</button>
+      <div class="flex items-center gap-2 ml-auto">
+        <button id="btn-cancel-modal" class="px-4 py-2.5 rounded-xl text-xs font-medium text-white/75 hover:bg-white/10 transition">Cancel</button>
+        <button id="btn-save-keepsake" class="btn-gold px-5 py-2.5 rounded-xl text-xs font-bold">Save Tribute</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       CENTER MODAL: SWEET SOLACE MEMORIAL SITE SHOP (HANDYPAY + OWNER BASKET)
+       ========================================================================= -->
+  <div id="shop-modal-backdrop" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm hidden">
+    <div id="shop-modal-card" class="glass-strong rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden border border-[#f5c542]/45">
+      <div class="flex items-center justify-between px-6 py-5 border-b border-white/10" style="background: linear-gradient(90deg, var(--ss-primary-soft), transparent);">
+        <div>
+          <span class="text-[10px] uppercase tracking-[0.25em] accent-text font-semibold">Sweet Solace Storefront • HandyPay</span>
+          <h2 class="font-serif text-3xl text-white leading-tight">Sweet Solace Memorial Shop</h2>
+          <p id="shop-role-subtitle" class="text-xs muted-text mt-0.5">Guest gifts are sent directly to the Owner's Basket for placement.</p>
+        </div>
+        <button id="btn-close-shop" class="w-9 h-9 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Shop Tabs (Basket tab shown only to Signed-in Admins/Creators) -->
+      <div class="px-6 py-3 flex flex-wrap items-center justify-between gap-2 bg-black/25 border-b border-white/10 text-xs">
+        <div class="flex items-center gap-2">
+          <button id="shop-tab-catalog" class="px-3.5 py-1.5 rounded-full bg-[#8b3dff]/35 border border-[#f5c542] text-white font-semibold">Catalog</button>
+          <button id="shop-tab-basket" class="hidden px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-white/80">
+            Owner Basket (<span id="basket-count">0</span>)
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="hp-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
+          <span id="hp-status-label" class="text-white/80">Checking HandyPay…</span>
+        </div>
+      </div>
+
+      <!-- Admin Delivery Choice -->
+      <div id="owner-delivery-bar" class="hidden px-6 py-2.5 bg-purple-950/50 border-b border-white/10 text-xs flex flex-wrap items-center gap-4">
+        <span class="accent-text font-semibold">Delivery:</span>
+        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="unlock" checked class="accent-[#f5c542]" /> Unlock to Place</label>
+        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="basket" class="accent-[#f5c542]" /> Owner Basket</label>
+        <span class="ml-auto text-white/75">Store Credit: <strong id="wallet-bal-label" class="accent-text">$0.00</strong></span>
+      </div>
+
+      <div id="shop-items-grid" class="flex-1 overflow-y-auto custom-scroll p-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+      <div id="shop-basket-panel" class="hidden flex-1 overflow-y-auto custom-scroll p-6 space-y-3 text-xs"></div>
+
+      <div class="px-6 py-3.5 border-t border-white/10 bg-black/30 flex flex-wrap items-center justify-between gap-2 text-[11px] muted-text">
+        <span>Secured by HandyPay (<code class="accent-text">/.netlify/functions/handypay</code>)</span>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input id="toggle-demo-checkout" type="checkbox" class="accent-[#f5c542]" />
+          <span>Demo fallback (local test)</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       CENTER MODAL: CREATOR / ADMIN PASSCODE LOGIN
+       ========================================================================= -->
+  <div id="auth-modal-backdrop" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm hidden">
+    <div class="glass-strong rounded-3xl w-full max-w-sm p-6 border border-[#f5c542]/45 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-serif text-2xl accent-text">Creator / Admin Sign In</h2>
+        <button id="btn-close-auth" class="w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10">✕</button>
+      </div>
+      <p class="text-xs muted-text">Enter your Admin/Creator passcode to customize shelf slots, manage the Owner Basket, or access Site-Admin global settings.</p>
+      <input id="auth-passcode-input" type="password" placeholder="Enter passcode (default: solace2026)" class="w-full rounded-xl bg-white/5 border border-white/20 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#f5c542]" />
+      <p id="auth-error" class="hidden text-xs text-rose-300">Incorrect passcode. Please try again.</p>
+      <button id="btn-submit-auth" class="btn-gold w-full py-2.5 rounded-xl text-xs font-bold">Sign In</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       CENTER MODAL: SITE-ADMIN PORTAL (GLOBAL SETTINGS & SHOP STOCKING)
+       ========================================================================= -->
+  <div id="admin-modal-backdrop" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm hidden">
+    <div class="glass-strong rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden border border-[#f5c542]/45">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+        <div>
+          <span class="text-[10px] uppercase tracking-[0.22em] accent-text font-semibold">Global Controls</span>
+          <h2 class="font-serif text-2xl text-white">Site-Admin Portal</h2>
+        </div>
+        <button id="btn-close-admin" class="w-9 h-9 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-6 space-y-5 text-xs">
+        <!-- Global Visibility & Defaults -->
+        <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+          <h3 class="font-semibold text-sm accent-text">Pets Paradise Global Settings</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block muted-text mb-1">Viewing Visibility</label>
+              <select id="admin-visibility" class="w-full rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white">
+                <option value="public">Public (Anyone can view)</option>
+                <option value="private">Private (Admins only)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block muted-text mb-1">Default Time of Day</label>
+              <select id="admin-default-tod" class="w-full rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white">
+                <option value="twilight">Twilight Evening</option>
+                <option value="sunrise">Golden Sunrise</option>
+                <option value="day">Peaceful Day</option>
+                <option value="midnight">Midnight Starlight</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <input id="admin-new-passcode" type="text" placeholder="Change Admin Passcode (optional)" class="flex-1 min-w-[200px] rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
+            <button id="btn-save-global" class="btn-gold px-4 py-2 rounded-xl font-bold">Save Global Settings</button>
+          </div>
+        </div>
+
+        <!-- Stock / Edit Shop Keepsakes -->
+        <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+          <h3 class="font-semibold text-sm accent-text">Stock / Edit Shop Keepsake</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input id="stock-id" placeholder="id (e.g. urn)" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
+            <input id="stock-label" placeholder="Name" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white sm:col-span-2" />
+            <input id="stock-price" type="number" step="0.01" min="0" placeholder="Price USD" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="stock-emoji" placeholder="Emoji" value="🏺" class="w-20 rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
+            <input id="stock-desc" placeholder="Description" class="flex-1 min-w-[180px] rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
+            <button id="btn-save-stock" class="btn-purple px-4 py-2 rounded-xl font-semibold">Save Item</button>
+          </div>
+          <div id="admin-stock-list" class="space-y-1.5 pt-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. STORAGE, AUTH, SHOP CATALOG, HANDYPAY & OWNER BASKET
+     *************************************************************************/
+    const HANDYPAY_FN_ENDPOINT = '/.netlify/functions/handypay';
+    const STORAGE_KEY_TRIBUTES = 'pets_paradise_tributes_v2';
+    const STORAGE_KEY_INVENTORY = 'pets_paradise_inventory_v2';
+    const STORAGE_KEY_PREFS = 'pets_paradise_prefs_v2';
+    const STORAGE_KEY_BASKET = 'pets_paradise_owner_basket_v2';
+    const STORAGE_KEY_WALLET = 'owner_wallets';
+    const STORAGE_KEY_CATALOG_OVERRIDES = 'pets_paradise_catalog_overrides_v2';
+    const STORAGE_KEY_GLOBAL = 'pets_paradise_global_settings_v2';
+    const STORAGE_KEY_ADMIN_SESSION = 'pets_paradise_admin_session_v2';
+    const STORAGE_KEY_PENDING_HP = 'pets_paradise_pending_hp';
+
+    const DEFAULT_CATALOG = [
+      { id: 'frame',  label: 'Photo Frame',  emoji: '🖼️', price: 0,     starter: true,  active: true, desc: 'Classic framed portrait with custom photo upload.' },
+      { id: 'candle', label: 'Candle',       emoji: '🕯️', price: 0,     starter: true,  active: true, desc: 'Warm flickering memorial vigil candle.' },
+      { id: 'paw',    label: 'Paw Print',    emoji: '🐾', price: 0,     starter: true,  active: true, desc: 'Sculpted clay paw impression plaque.' },
+      { id: 'urn',    label: 'Keepsake Urn', emoji: '🏺', price: 14.99, starter: false, active: true, desc: 'Hand-glazed ceramic urn with antique brass finial.' },
+      { id: 'collar', label: 'Collar',       emoji: '📿', price: 9.99,  starter: false, active: true, desc: 'Velvet collar display with engraved brass tag.' },
+      { id: 'toy',    label: 'Plush Toy',    emoji: '🦴', price: 7.99,  starter: false, active: true, desc: 'Sweet keepsake bone honoring favorite playtime.' },
+    ];
+
+    const COLOR_SWATCHES = [
+      { name: 'Sweet Solace Gold', hex: '#f5c542' },
+      { name: 'Royal Purple',      hex: '#8b3dff' },
+      { name: 'Warm Cream',        hex: '#f2e8dc' },
+      { name: 'Sage Ceramic',      hex: '#7c9a84' },
+      { name: 'Obsidian Black',    hex: '#22242a' },
+      { name: 'Rose Clay',         hex: '#b87a7a' },
+    ];
+
+    const DEFAULT_TRIBUTES = {
+      1: { type: 'frame',  color: '#f5c542', name: 'Bella',  dates: '2013 – 2025', note: 'Gentle golden soul who greeted every morning with sunshine.', photoData: null },
+      4: { type: 'candle', color: '#f2e8dc', name: 'Luna',   dates: '2016 – 2026', note: 'A guiding light forever glowing in our hearts.', photoData: null },
+      6: { type: 'paw',    color: '#8b3dff', name: 'Oliver', dates: '2010 – 2024', note: 'Tiny paw prints left forever on our souls.', photoData: null },
+    };
+
+    const TIME_OF_DAY_PRESETS = {
+      twilight: { label: 'Twilight Evening', icon: '🌆', skyTop: 0x0b061d, skyMid: 0x261547, skyHorizon: 0x52315c, fogColor: 0x160e2a, fogDensity: 0.028, hemiSky: 0x8d72c9, hemiGround: 0x1c251c, hemiIntensity: 0.85, dirColor: 0xd0b8ff, dirIntensity: 1.2, waterColor: 0x1a2847, exposure: 1.15, fireflyOpacity: 0.95, moonVisible: true },
+      sunrise:  { label: 'Golden Sunrise',   icon: '🌅', skyTop: 0x2f3b6e, skyMid: 0x9c657c, skyHorizon: 0xf4b678, fogColor: 0x6b4d5a, fogDensity: 0.02,  hemiSky: 0xffd2a1, hemiGround: 0x3b3528, hemiIntensity: 1.15, dirColor: 0xffb870, dirIntensity: 1.85, waterColor: 0x2d4a5e, exposure: 1.22, fireflyOpacity: 0.2,  moonVisible: false },
+      day:      { label: 'Peaceful Day',     icon: '☀️', skyTop: 0x3d85c6, skyMid: 0x7eb6e6, skyHorizon: 0xdcf0ff, fogColor: 0xaad0ed, fogDensity: 0.011, hemiSky: 0xffffff, hemiGround: 0x4b6e44, hemiIntensity: 1.35, dirColor: 0xfff8e6, dirIntensity: 2.2,  waterColor: 0x2c789e, exposure: 1.08, fireflyOpacity: 0.0,  moonVisible: false },
+      midnight: { label: 'Midnight Starlight',icon: '🌌',skyTop: 0x030511, skyMid: 0x0a1026, skyHorizon: 0x191e3a, fogColor: 0x060917, fogDensity: 0.036, hemiSky: 0x48588f, hemiGround: 0x0f1612, hemiIntensity: 0.55, dirColor: 0x99b8ff, dirIntensity: 0.95, waterColor: 0x0d1b2a, exposure: 1.1,  fireflyOpacity: 1.0,  moonVisible: true },
+    };
+
+    const COLOR_SCHEMES = {
+      sweetSolace: { label: 'Sweet Solace Signature', swatches: ['#8b3dff', '#f5c542', '#0d0914', '#ffffff'], primary: '#8b3dff', primarySoft: 'rgba(139, 61, 255, 0.24)', gold: '#f5c542', goldSoft: 'rgba(245, 197, 66, 0.22)', glassBg: 'rgba(16, 10, 28, 0.68)', glassStrong: 'rgba(12, 8, 22, 0.88)', border: 'rgba(245, 197, 66, 0.34)', textMuted: 'rgba(255, 245, 220, 0.72)', cabTrimHex: 0xf5c542, cabAccentHex: 0x1d1626 },
+      walnutSage:  { label: 'Classic Walnut & Sage',  swatches: ['#6f8c76', '#e6c992', '#3d281c', '#f5efe6'], primary: '#6f8c76', primarySoft: 'rgba(111, 140, 118, 0.26)', gold: '#e6c992', goldSoft: 'rgba(230, 201, 146, 0.22)', glassBg: 'rgba(28, 22, 18, 0.68)', glassStrong: 'rgba(22, 17, 14, 0.88)', border: 'rgba(230, 201, 146, 0.28)', textMuted: 'rgba(245, 239, 230, 0.72)', cabTrimHex: 0xc9a86c, cabAccentHex: 0x3a2417 },
+      midnightGold:{ label: 'Midnight Gold',          swatches: ['#1f2229', '#d4a84f', '#0a0b0e', '#f4f0e8'], primary: '#b38b39', primarySoft: 'rgba(212, 168, 79, 0.2)',   gold: '#e8c468', goldSoft: 'rgba(232, 196, 104, 0.22)', glassBg: 'rgba(12, 14, 18, 0.72)', glassStrong: 'rgba(8, 10, 14, 0.90)',  border: 'rgba(232, 196, 104, 0.30)', textMuted: 'rgba(240, 236, 225, 0.7)',  cabTrimHex: 0xd4a84f, cabAccentHex: 0x16181d },
+    };
+
+    function loadJSON(key, fallback) {
+      try { const raw = localStorage.getItem(key); if (raw) return JSON.parse(raw); } catch (e) {}
+      return JSON.parse(JSON.stringify(fallback));
+    }
+    function saveJSON(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    }
+
+    let tributes = loadJSON(STORAGE_KEY_TRIBUTES, DEFAULT_TRIBUTES);
+    let ownedItems = new Set(loadJSON(STORAGE_KEY_INVENTORY, ['frame', 'candle', 'paw']));
+    let globalCfg = loadJSON(STORAGE_KEY_GLOBAL, { visibility: 'public', defaultTod: 'twilight', passcode: 'solace2026' });
+    let prefs = loadJSON(STORAGE_KEY_PREFS, { timeOfDay: globalCfg.defaultTod || 'twilight', colorScheme: 'sweetSolace', fireflies: true });
+    let isAdmin = loadJSON(STORAGE_KEY_ADMIN_SESSION, false) === true;
+    let demoCheckout = false;
+
+    function getCatalog() {
+      const overrides = loadJSON(STORAGE_KEY_CATALOG_OVERRIDES, {});
+      const map = new Map();
+      DEFAULT_CATALOG.forEach(i => map.set(i.id, { ...i }));
+      Object.values(overrides).forEach(i => { if (i && i.id) map.set(i.id, { ...(map.get(i.id) || { starter: false, active: true }), ...i }); });
+      return Array.from(map.values());
+    }
+
+    function saveAll() {
+      saveJSON(STORAGE_KEY_TRIBUTES, tributes);
+      saveJSON(STORAGE_KEY_INVENTORY, [...ownedItems]);
+      saveJSON(STORAGE_KEY_PREFS, prefs);
+      saveJSON(STORAGE_KEY_GLOBAL, globalCfg);
+      saveJSON(STORAGE_KEY_ADMIN_SESSION, isAdmin);
+    }
+
+    function getWalletBalance() {
+      const w = loadJSON(STORAGE_KEY_WALLET, {});
+      return Number(w.default_owner || 0);
+    }
+    function addWalletCredit(usd) {
+      const w = loadJSON(STORAGE_KEY_WALLET, {});
+      w.default_owner = Number(((w.default_owner || 0) + Number(usd)).toFixed(2));
+      saveJSON(STORAGE_KEY_WALLET, w);
+    }
+
+    function updateAuthUI() {
+      document.getElementById('visitor-gift-banner')?.classList.toggle('hidden', isAdmin);
+      document.getElementById('btn-open-admin').classList.toggle('hidden', !isAdmin);
+      document.getElementById('auth-btn-icon').textContent = isAdmin ? '🔓' : '🔐';
+      document.getElementById('auth-btn-label').textContent = isAdmin ? 'Sign Out' : 'Creator Login';
+      document.getElementById('shop-tab-basket').classList.toggle('hidden', !isAdmin);
+      document.getElementById('owner-delivery-bar').classList.toggle('hidden', !isAdmin);
+      document.getElementById('shop-role-subtitle').textContent = isAdmin
+        ? 'Signed in as Creator/Admin — unlock items or manage the Owner Basket.'
+        : 'Guest gifts are sent directly to the Owner\'s Basket for placement.';
+      document.getElementById('footer-hint').innerHTML = isAdmin
+        ? 'Creator Mode Active &bull; Click doors to open &bull; Click shelf slots to place or edit keepsakes'
+        : 'Click doors to open &bull; Click keepsakes to read tribute &bull; Drag to orbit &bull; Scroll to zoom';
+      const basket = loadJSON(STORAGE_KEY_BASKET, []);
+      document.getElementById('basket-count').textContent = String(basket.length);
+      document.getElementById('wallet-bal-label').textContent = `$${getWalletBalance().toFixed(2)}`;
+    }
+
+    window.SweetSolaceAuth = {
+      setAdmin(flag) { isAdmin = Boolean(flag); saveAll(); updateAuthUI(); renderShopGrid(); },
+      isAdmin: () => isAdmin,
+    };
+
+    // HandyPay helper
+    async function handyPayApiCall(action, payload = {}) {
+      const res = await fetch(`${HANDYPAY_FN_ENDPOINT}?action=${encodeURIComponent(action)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.ok === false) throw new Error((data && (data.error?.message || data.error)) || `HandyPay error (${res.status})`);
+      return data;
+    }
+
+    async function pingHandyPay() {
+      const dot = document.getElementById('hp-dot');
+      const label = document.getElementById('hp-status-label');
+      if (!/^https?:$/.test(window.location.protocol)) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'Local file — Demo fallback enabled';
+        demoCheckout = true; document.getElementById('toggle-demo-checkout').checked = true;
+        return;
+      }
+      try {
+        const d = await handyPayApiCall('ping', { source: 'pets-paradise' });
+        const ok = Boolean(d.keyConfigured ?? d.configured ?? d.hasKey);
+        dot.className = `w-2 h-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}`;
+        label.textContent = ok ? `HandyPay Ready (${d.mode || 'live'})` : 'Key missing — Demo fallback';
+        if (!ok) { demoCheckout = true; document.getElementById('toggle-demo-checkout').checked = true; }
+      } catch {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'HandyPay offline — Demo fallback';
+        demoCheckout = true; document.getElementById('toggle-demo-checkout').checked = true;
+      }
+    }
+
+    function fulfillPurchase(item, paymentMethod) {
+      const delivery = isAdmin ? (document.querySelector('input[name="owner-delivery"]:checked')?.value || 'unlock') : 'basket';
+      if (delivery === 'basket' || !isAdmin) {
+        const basket = loadJSON(STORAGE_KEY_BASKET, []);
+        basket.unshift({ id: `gift_${Date.now()}`, itemId: item.id, label: item.label, emoji: item.emoji, price: item.price, from: isAdmin ? 'Owner' : 'Guest Visitor', paymentMethod, date: new Date().toLocaleDateString() });
+        saveJSON(STORAGE_KEY_BASKET, basket);
+        updateAuthUI(); renderShopGrid(); renderBasketPanel();
+        showToast(isAdmin ? `${item.label} sent to Owner Basket.` : `Thank you! ${item.label} sent to Owner's Basket.`);
+      } else {
+        ownedItems.add(item.id); saveAll();
+        updateAuthUI(); renderShopGrid();
+        if (activeSlotIndex !== null) renderTypeGrid();
+        showToast(`${item.label} unlocked — click any shelf slot to place it!`);
+      }
+    }
+
+    async function purchaseItem(item) {
+      if (demoCheckout) { fulfillPurchase(item, 'demo'); return; }
+      const cents = Math.round(Number(item.price) * 100);
+      const base = `${window.location.origin}${window.location.pathname}`;
+      try {
+        const data = await handyPayApiCall('create-session', {
+          name: item.label, amount: cents, currency: 'USD', quantity: 1,
+          success_url: `${base}?hp=1&session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${base}?hp=0`,
+          metadata: { hall_key: 'pets-paradise', sku: item.id, unit_price_cents: String(cents) }
+        });
+        saveJSON(STORAGE_KEY_PENDING_HP, { id: item.id, sessionId: data.sessionId });
+        window.location.href = data.url;
+      } catch (e) {
+        showToast(`HandyPay unavailable: ${e.message}`);
+      }
+    }
+
+    async function checkHandyPayReturn() {
+      const p = new URLSearchParams(window.location.search);
+      const hp = p.get('hp'), sid = p.get('session_id');
+      if (!hp) return;
+      p.delete('hp'); p.delete('session_id');
+      window.history.replaceState({}, document.title, `${window.location.pathname}${p.toString() ? '?' + p.toString() : ''}`);
+      if (hp === '1' && sid) {
+        try {
+          const d = await handyPayApiCall('verify-session', { id: sid });
+          if (['paid', 'complete', 'succeeded'].includes(d.status)) {
+            const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
+            const item = getCatalog().find(i => i.id === (pend?.id || d.metadata?.sku));
+            if (item) fulfillPurchase(item, 'handypay');
+          }
+        } catch { showToast('Could not verify HandyPay session.'); }
+      }
+    }
+
+    /*************************************************************************
+     * 2. PROCEDURAL TEXTURES & THREE.JS SCENE
+     *************************************************************************/
+    function createWoodTexture(baseColor = '#3a2417', grainColor = '#1e1008') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 160; i++) {
+        ctx.strokeStyle = grainColor; ctx.globalAlpha = 0.08 + Math.random() * 0.2;
+        ctx.lineWidth = 1 + Math.random() * 3.5; ctx.beginPath();
+        const xBase = Math.random() * 512; ctx.moveTo(xBase, 0);
+        for (let y = 0; y <= 512; y += 32) ctx.lineTo(xBase + Math.sin(y * 0.02 + i * 0.5) * 6, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createStoneTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#363b47'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1400; i++) {
+        const s = 45 + Math.floor(Math.random() * 35);
+        ctx.fillStyle = `rgba(${s},${s + 4},${s + 12},0.35)`;
+        ctx.beginPath(); ctx.arc(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 4, 0, Math.PI * 2); ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3);
+      return tex;
+    }
+
+    function createDefaultPortraitTexture(name = 'Bella') {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 320;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 320); g.addColorStop(0, '#2e1a4a'); g.addColorStop(1, '#120b20');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 320);
+      ctx.fillStyle = '#f5c542';
+      ctx.beginPath(); ctx.ellipse(128, 165, 34, 28, 0, 0, Math.PI * 2); ctx.fill();
+      [[88,128,14,18,-0.35],[114,108,14,19,-0.1],[142,108,14,19,0.1],[168,128,14,18,0.35]].forEach(([x,y,rx,ry,r]) => {
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = '#ffffff'; ctx.font = 'italic 600 32px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(name || 'Beloved', 128, 252);
+      ctx.fillStyle = 'rgba(245, 197, 66, 0.8)'; ctx.font = '11px Inter, sans-serif';
+      ctx.fillText('PETS PARADISE', 128, 276);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createGlowSpriteTexture() {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,240,175,1)'); g.addColorStop(0.35, 'rgba(245,197,66,0.65)'); g.addColorStop(1, 'rgba(139,61,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x160e2a, 0.028);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 160);
+    camera.position.set(6.2, 4.1, 8.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 1.85, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 22.0;
+    controls.maxPolarAngle = Math.PI * 0.485; controls.minPolarAngle = 0.15;
+
+    const CAMERA_PRESETS = {
+      garden:  { pos: new THREE.Vector3(6.2, 4.1, 8.8),  target: new THREE.Vector3(0, 1.85, 0) },
+      cabinet: { pos: new THREE.Vector3(0.0, 2.3, 4.35), target: new THREE.Vector3(0, 2.1, 0) },
+      pond:    { pos: new THREE.Vector3(-7.4, 2.6, 5.2), target: new THREE.Vector3(-3.2, 0.4, -0.5) },
+    };
+    let cameraTransition = null;
+    function flyToCamera(key) {
+      const p = CAMERA_PRESETS[key]; if (!p) return;
+      cameraTransition = { startPos: camera.position.clone(), endPos: p.pos.clone(), startTarget: controls.target.clone(), endTarget: p.target.clone(), progress: 0, duration: 1.05 };
+      document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === key));
+    }
+    controls.addEventListener('start', () => { cameraTransition = null; });
+
+    // Sky Dome
+    const skyUniforms = {
+      topColor: { value: new THREE.Color(0x0b061d) },
+      midColor: { value: new THREE.Color(0x261547) },
+      horizonColor: { value: new THREE.Color(0x52315c) },
+    };
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(75, 32, 20), new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: skyUniforms,
+      vertexShader: `varying vec3 vPos; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform vec3 topColor; uniform vec3 midColor; uniform vec3 horizonColor; varying vec3 vPos;
+        void main(){ float h = normalize(vPos).y; vec3 c = mix(horizonColor, midColor, smoothstep(-0.08,0.25,h)); c = mix(c, topColor, smoothstep(0.22,0.78,h)); gl_FragColor = vec4(c,1.0); }`,
+    })));
+
+    // Stars & Moon
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(450 * 3);
+    for (let i = 0; i < 450; i++) {
+      const r = 55 + Math.random() * 14, th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.44;
+      starPos[i*3] = r * Math.sin(ph) * Math.cos(th); starPos[i*3+1] = r * Math.cos(ph) + 4; starPos[i*3+2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfff0c4, size: 0.22, transparent: true, opacity: 0.85 }));
+    scene.add(stars);
+
+    const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 24), new THREE.MeshBasicMaterial({ color: 0xfff3d4 }));
+    moonMesh.position.set(-18, 22, -32); scene.add(moonMesh);
+
+    const hemiLight = new THREE.HemisphereLight(0x8d72c9, 0x1c251c, 0.85); scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xd0b8ff, 1.2);
+    dirLight.position.set(-12, 18, -14); dirLight.castShadow = true; scene.add(dirLight);
+    const patioGlow = new THREE.PointLight(0xffcb78, 1.9, 14, 1.6); patioGlow.position.set(1.8, 3.2, 3.8); scene.add(patioGlow);
+
+    // Ground, Patio, Stepping Stones, Pond, Lanterns
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(36, 48), new THREE.MeshStandardMaterial({ color: 0x1d2b22, roughness: 0.96 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+    const patio = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.16, 32), new THREE.MeshStandardMaterial({ map: createStoneTexture(), roughness: 0.85 }));
+    patio.position.set(0, 0.08, 0); patio.receiveShadow = true; scene.add(patio);
+
+    for (let i = 0; i < 6; i++) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.45 + Math.random() * 0.18, 0.5, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x464b59, roughness: 0.9 }));
+      s.position.set(Math.sin(i * 0.45) * 0.65, 0.04, 4.1 + i * 1.12); scene.add(s);
+    }
+
+    const pondGroup = new THREE.Group(); pondGroup.position.set(-4.8, 0.02, -0.4); scene.add(pondGroup);
+    const pondRim = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.24, 12, 36), new THREE.MeshStandardMaterial({ color: 0x3b404d, roughness: 0.92 }));
+    pondRim.rotation.x = Math.PI / 2; pondRim.scale.set(1.18, 0.88, 0.65); pondGroup.add(pondRim);
+    const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x1a2847, roughness: 0.08, metalness: 0.2, clearcoat: 1.0, transparent: true, opacity: 0.92 });
+    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(2.62, 48), waterMat);
+    waterMesh.rotation.x = -Math.PI / 2; waterMesh.scale.set(1.18, 0.88, 1); waterMesh.position.y = 0.04; pondGroup.add(waterMesh);
+    const ripples = [];
+    for (let i = 0; i < 3; i++) {
+      const rMesh = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.17, 32), new THREE.MeshBasicMaterial({ color: 0xb5d6f5, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+      rMesh.rotation.x = -Math.PI / 2; rMesh.position.set(-0.6 + i * 0.9, 0.055, i % 2 === 0 ? 0.5 : -0.4);
+      rMesh.userData = { phase: i * 2.1 }; pondGroup.add(rMesh); ripples.push(rMesh);
+    }
+
+    function addLantern(x, z) {
+      const g = new THREE.Group(); g.position.set(x, 0, z);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 1.85, 8), new THREE.MeshStandardMaterial({ color: 0x1c1a24, metalness: 0.6, roughness: 0.45 }));
+      post.position.y = 0.925; g.add(post);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0x1c1a24, metalness: 0.6 }));
+      cap.position.y = 2.02; g.add(cap);
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 8), new THREE.MeshBasicMaterial({ color: 0xffe49e }));
+      bulb.position.y = 1.82; g.add(bulb);
+      const l = new THREE.PointLight(0xffbe6b, 2.1, 8.5, 1.8); l.position.y = 1.82; g.add(l);
+      scene.add(g);
+    }
+    addLantern(-2.6, 2.7); addLantern(2.7, 2.6); addLantern(-6.2, -2.9); addLantern(4.4, -3.1);
+
+    const swayingFoliage = [];
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.95 });
+    const leafColors = [0x22402b, 0x2b4f34, 0x1e3827, 0x33593a];
+    function addTree(x, z, scale = 1, willow = false) {
+      const tree = new THREE.Group(); tree.position.set(x, 0, z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 3.0 * scale, 8), trunkMat);
+      trunk.position.y = 1.5 * scale; tree.add(trunk);
+      const crown = new THREE.Group(); crown.position.y = 2.9 * scale;
+      crown.userData = { phase: Math.random() * 6, speed: 0.5 + Math.random() * 0.4 };
+      tree.add(crown); swayingFoliage.push(crown);
+      const mat = new THREE.MeshStandardMaterial({ color: leafColors[Math.floor(Math.random() * leafColors.length)], roughness: 0.88 });
+      if (willow) {
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const d = new THREE.Mesh(new THREE.ConeGeometry(0.95 * scale, 2.6 * scale, 7), mat);
+          d.position.set(Math.cos(a) * 0.75 * scale, -0.3 * scale, Math.sin(a) * 0.75 * scale); crown.add(d);
+        }
+        const top = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 * scale, 1), mat); top.position.y = 0.6 * scale; crown.add(top);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const p = new THREE.Mesh(new THREE.DodecahedronGeometry((1.15 - i * 0.2) * scale, 1), mat);
+          p.position.set((Math.random() - 0.5) * 0.6 * scale, i * 0.65 * scale, (Math.random() - 0.5) * 0.6 * scale); crown.add(p);
+        }
+      }
+      scene.add(tree);
+    }
+    addTree(-7.6, -1.6, 1.35, true); addTree(-4.2, -6.2, 1.25, false); addTree(4.2, -5.8, 1.35, false);
+    addTree(7.4, -2.1, 1.15, true); addTree(-1.1, -7.2, 1.5, false);
+
+    // Fireflies
+    const FIREFLY_COUNT = 80;
+    const fireflyGeo = new THREE.BufferGeometry();
+    const fireflyPos = new Float32Array(FIREFLY_COUNT * 3);
+    const fireflyBase = [];
+    for (let i = 0; i < FIREFLY_COUNT; i++) {
+      const bx = (Math.random() - 0.5) * 18, by = 0.7 + Math.random() * 4.2, bz = (Math.random() - 0.5) * 16;
+      fireflyPos[i*3] = bx; fireflyPos[i*3+1] = by; fireflyPos[i*3+2] = bz;
+      fireflyBase.push({ x: bx, y: by, z: bz, phase: Math.random() * 6, speed: 0.35 + Math.random() * 0.45 });
+    }
+    fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
+    const fireflyMat = new THREE.PointsMaterial({ map: createGlowSpriteTexture(), size: 0.34, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const fireflies = new THREE.Points(fireflyGeo, fireflyMat); scene.add(fireflies);
+
+    // Cabinet
+    const cabinetGroup = new THREE.Group(); cabinetGroup.position.set(0, 0.16, 0); scene.add(cabinetGroup);
+    const walnutTex = createWoodTexture('#3f2618', '#1e1008');
+    const woodMat = new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.56, metalness: 0.08 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ map: walnutTex, color: 0x1d1626, roughness: 0.65 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xf5c542, metalness: 0.85, roughness: 0.24 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xeef5ff, transparent: true, opacity: 0.2, roughness: 0.08, clearcoat: 1.0, side: THREE.DoubleSide });
+
+    const cabW = 3.1, cabH = 3.4, cabD = 1.05, baseH = 0.42;
+    const cabBase = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.18, baseH, cabD + 0.14), darkWoodMat);
+    cabBase.position.y = baseH / 2; cabinetGroup.add(cabBase);
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(cabW, cabH, 0.08), new THREE.MeshStandardMaterial({ color: 0x22182b, roughness: 0.82 }));
+    backPanel.position.set(0, baseH + cabH / 2, -cabD / 2 + 0.04); cabinetGroup.add(backPanel);
+    [-cabW / 2 + 0.06, cabW / 2 - 0.06].forEach(x => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, cabH, cabD), woodMat);
+      side.position.set(x, baseH + cabH / 2, 0); cabinetGroup.add(side);
+    });
+    const topPanel = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.12, 0.14, cabD + 0.08), woodMat);
+    topPanel.position.set(0, baseH + cabH + 0.07, 0); cabinetGroup.add(topPanel);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.34, 0.16, cabD + 0.24), darkWoodMat);
+    crown.position.set(0, baseH + cabH + 0.21, 0.04); cabinetGroup.add(crown);
+    const innerLightTop = new THREE.PointLight(0xffcf82, 2.5, 5.2, 1.5);
+    innerLightTop.position.set(0, baseH + cabH - 0.2, 0.15); cabinetGroup.add(innerLightTop);
+
+    const shelfYPositions = [baseH + 0.08, baseH + 1.15, baseH + 2.22];
+    shelfYPositions.forEach(y => {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.22, 0.08, cabD - 0.12), woodMat);
+      shelf.position.set(0, y, 0.02); cabinetGroup.add(shelf);
+    });
+
+    const doorW = (cabW - 0.24) / 2, doorH = cabH - 0.06, frameT = 0.09;
+    function createDoor(side) {
+      const pivot = new THREE.Group(); pivot.position.set(side * (cabW / 2 - 0.12), baseH + cabH / 2, cabD / 2 - 0.02);
+      const dir = -side, dg = new THREE.Group(); dg.position.x = dir * (doorW / 2);
+      const addPart = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); dg.add(m); return m; };
+      addPart(new THREE.BoxGeometry(doorW, frameT, 0.06), woodMat, 0, doorH / 2 - frameT / 2, 0);
+      addPart(new THREE.BoxGeometry(doorW, frameT, 0.06), woodMat, 0, -doorH / 2 + frameT / 2, 0);
+      addPart(new THREE.BoxGeometry(frameT, doorH, 0.06), woodMat, -doorW / 2 + frameT / 2, 0, 0);
+      addPart(new THREE.BoxGeometry(frameT, doorH, 0.06), woodMat, doorW / 2 - frameT / 2, 0, 0);
+      [-0.55, 0.55].forEach(my => addPart(new THREE.BoxGeometry(doorW - frameT * 2, 0.035, 0.045), woodMat, 0, my, 0));
+      addPart(new THREE.PlaneGeometry(doorW - frameT * 2, doorH - frameT * 2), glassMat, 0, 0, 0);
+      addPart(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 12), brassMat, dir * (doorW / 2 - 0.14), -0.1, 0.065);
+      dg.traverse(o => { if (o.isMesh) o.userData.isDoor = true; });
+      pivot.add(dg); cabinetGroup.add(pivot); return pivot;
+    }
+    const leftDoorPivot = createDoor(-1), rightDoorPivot = createDoor(1);
+    const doorRayTargets = [];
+    leftDoorPivot.traverse(o => { if (o.isMesh) doorRayTargets.push(o); });
+    rightDoorPivot.traverse(o => { if (o.isMesh) doorRayTargets.push(o); });
+
+    let doorsOpen = false, doorAnimProgress = 0;
+    function setDoorsOpen(open) {
+      doorsOpen = open;
+      document.getElementById('door-btn-label').textContent = doorsOpen ? 'Close Doors' : 'Open Doors';
+    }
+
+    // 9 Shelf Slots
+    const slotGroups = [], slotHitMeshes = [], candleFlames = [];
+    const slotXPositions = [-0.88, 0, 0.88];
+    const shelfOrderY = [shelfYPositions[2], shelfYPositions[1], shelfYPositions[0]];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const slotIndex = row * 3 + col;
+        const g = new THREE.Group(); g.position.set(slotXPositions[col], shelfOrderY[row] + 0.04, 0.06);
+        const padMat = new THREE.MeshStandardMaterial({ color: 0xf5c542, emissive: 0xf5c542, emissiveIntensity: 0.1, transparent: true, opacity: 0.18 });
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.02, 24), padMat);
+        pad.position.y = 0.01; g.add(pad);
+        const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.85, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+        hitBox.position.y = 0.42; hitBox.userData = { slotIndex }; g.add(hitBox);
+        const itemContainer = new THREE.Group(); itemContainer.position.y = 0.02; g.add(itemContainer);
+        cabinetGroup.add(g);
+        slotGroups.push({ index: slotIndex, padMat, itemContainer });
+        slotHitMeshes.push(hitBox);
+      }
+    }
+
+    function buildKeepsakeMesh(data) {
+      const c = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(data.color || '#f5c542'), roughness: 0.38, metalness: 0.25 });
+      if (data.type === 'urn') {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.06, 20), brassMat); b.position.y = 0.03; c.add(b);
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 18), mat); body.scale.set(1, 1.28, 1); body.position.y = 0.28; c.add(body);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.1, 20), mat); neck.position.y = 0.54; c.add(neck);
+        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 0.08, 20), brassMat); lid.position.y = 0.61; c.add(lid);
+        const fin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 14), brassMat); fin.position.y = 0.67; c.add(fin);
+      } else if (data.type === 'frame') {
+        const fg = new THREE.Group(); fg.position.set(0, 0.33, -0.02); fg.rotation.x = -0.14;
+        fg.add(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.64, 0.05), mat));
+        let tex;
+        if (data.photoData) { const img = new Image(); img.src = data.photoData; tex = new THREE.Texture(img); img.onload = () => { tex.needsUpdate = true; }; }
+        else { tex = createDefaultPortraitTexture(data.name || 'Beloved'); }
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.52), new THREE.MeshBasicMaterial({ map: tex }));
+        p.position.z = 0.03; fg.add(p); c.add(fg);
+      } else if (data.type === 'collar') {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.042, 12, 32), new THREE.MeshStandardMaterial({ color: mat.color, roughness: 0.72 }));
+        t.rotation.x = Math.PI / 2 - 0.18; t.position.y = 0.08; c.add(t);
+        const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 16), brassMat);
+        tag.rotation.x = Math.PI / 2; tag.position.set(0, 0.06, 0.25); c.add(tag);
+      } else if (data.type === 'candle') {
+        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.04, 20), brassMat); s.position.y = 0.02; c.add(s);
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.42, 20), new THREE.MeshStandardMaterial({ color: mat.color, roughness: 0.45 })); w.position.y = 0.24; c.add(w);
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.13, 12), new THREE.MeshBasicMaterial({ color: 0xffdf7e })); f.position.y = 0.51; c.add(f);
+        const fl = new THREE.PointLight(0xffb454, 1.35, 3.0, 2); fl.position.y = 0.58; c.add(fl);
+        candleFlames.push({ flame: f, light: fl, phase: Math.random() * 10 });
+      } else if (data.type === 'toy') {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.36, 12), mat); bar.rotation.z = Math.PI / 2; bar.position.y = 0.11; c.add(bar);
+        [[-0.18,0.14,0.04],[-0.18,0.08,-0.04],[0.18,0.14,0.04],[0.18,0.08,-0.04]].forEach(([x,y,z]) => {
+          const k = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), mat); k.position.set(x,y,z); c.add(k);
+        });
+      } else if (data.type === 'paw') {
+        const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.06, 24), mat); pl.rotation.x = Math.PI / 2 - 0.35; pl.position.y = 0.24; c.add(pl);
+        const ind = new THREE.MeshStandardMaterial({ color: 0x201529, roughness: 0.9 });
+        const cp = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), ind); cp.scale.set(1.1, 0.85, 0.35); cp.position.set(0, -0.03, 0.03); pl.add(cp);
+        [[-0.08,0.06],[-0.03,0.095],[0.03,0.095],[0.08,0.06]].forEach(([x,y]) => {
+          const toe = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), ind); toe.scale.set(0.9, 1.1, 0.35); toe.position.set(x, y, 0.032); pl.add(toe);
+        });
+      }
+      return c;
+    }
+
+    function refreshAllSlots() {
+      candleFlames.length = 0;
+      slotGroups.forEach(s => {
+        while (s.itemContainer.children.length > 0) s.itemContainer.remove(s.itemContainer.children[0]);
+        if (tributes[s.index]) s.itemContainer.add(buildKeepsakeMesh(tributes[s.index]));
+      });
+    }
+    refreshAllSlots();
+
+    /*************************************************************************
+     * 3. THEMES, MODALS, BASKET & SITE-ADMIN UI
+     *************************************************************************/
+    function applyTimeOfDay(key) {
+      const p = TIME_OF_DAY_PRESETS[key] || TIME_OF_DAY_PRESETS.twilight;
+      prefs.timeOfDay = key; saveAll();
+      skyUniforms.topColor.value.setHex(p.skyTop);
+      skyUniforms.midColor.value.setHex(p.skyMid);
+      skyUniforms.horizonColor.value.setHex(p.skyHorizon);
+      scene.fog.color.setHex(p.fogColor); scene.fog.density = p.fogDensity;
+      hemiLight.color.setHex(p.hemiSky); hemiLight.groundColor.setHex(p.hemiGround); hemiLight.intensity = p.hemiIntensity;
+      dirLight.color.setHex(p.dirColor); dirLight.intensity = p.dirIntensity;
+      waterMat.color.setHex(p.waterColor); renderer.toneMappingExposure = p.exposure;
+      moonMesh.visible = p.moonVisible; stars.visible = p.moonVisible; fireflyMat.opacity = p.fireflyOpacity;
+      renderSettingsUI();
+    }
+
+    function applyColorScheme(key) {
+      const s = COLOR_SCHEMES[key] || COLOR_SCHEMES.sweetSolace;
+      prefs.colorScheme = key; saveAll();
+      const r = document.documentElement.style;
+      r.setProperty('--ss-primary', s.primary); r.setProperty('--ss-primary-soft', s.primarySoft);
+      r.setProperty('--ss-gold', s.gold); r.setProperty('--ss-gold-soft', s.goldSoft);
+      r.setProperty('--ss-glass-bg', s.glassBg); r.setProperty('--ss-glass-strong', s.glassStrong);
+      r.setProperty('--ss-border', s.border); r.setProperty('--ss-text-muted', s.textMuted);
+      brassMat.color.setHex(s.cabTrimHex); darkWoodMat.color.setHex(s.cabAccentHex);
+      renderSettingsUI();
+    }
+
+    function renderSettingsUI() {
+      const todGrid = document.getElementById('time-of-day-grid'); todGrid.innerHTML = '';
+      Object.entries(TIME_OF_DAY_PRESETS).forEach(([k, p]) => {
+        const btn = document.createElement('button'); const active = prefs.timeOfDay === k;
+        btn.className = `rounded-xl p-2.5 text-left border text-xs transition flex items-center gap-2 ${active ? 'border-[#f5c542] bg-[#f5c542]/15 text-white' : 'border-white/10 bg-white/5 text-white/75 hover:bg-white/10'}`;
+        btn.innerHTML = `<span class="text-base">${p.icon}</span><span class="font-medium leading-tight">${p.label}</span>`;
+        btn.onclick = () => applyTimeOfDay(k); todGrid.appendChild(btn);
+      });
+      const sList = document.getElementById('scheme-list'); sList.innerHTML = '';
+      Object.entries(COLOR_SCHEMES).forEach(([k, s]) => {
+        const btn = document.createElement('button'); const active = prefs.colorScheme === k;
+        btn.className = `w-full rounded-xl p-3 border text-xs transition flex items-center justify-between ${active ? 'border-[#f5c542] bg-[#f5c542]/15 text-white' : 'border-white/10 bg-white/5 text-white/75 hover:bg-white/10'}`;
+        btn.innerHTML = `<span class="font-medium">${s.label}</span><span class="flex gap-1">${s.swatches.map(h => `<span class="w-3.5 h-3.5 rounded-full border border-white/30" style="background:${h}"></span>`).join('')}</span>`;
+        btn.onclick = () => applyColorScheme(k); sList.appendChild(btn);
+      });
+      document.getElementById('btn-toggle-fireflies').textContent = prefs.fireflies ? 'Shown' : 'Hidden';
+      fireflies.visible = prefs.fireflies;
+    }
+
+    // Raycasting
+    const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+    const tooltip = document.getElementById('hover-tooltip');
+    let hoveredSlotIndex = -1, pointerDownPos = { x: 0, y: 0 };
+
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => { pointerDownPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      updatePointer(e); raycaster.setFromCamera(pointer, camera);
+      hoveredSlotIndex = -1; let cursor = 'grab', text = '';
+      if (doorsOpen) {
+        const sh = raycaster.intersectObjects(slotHitMeshes, false);
+        if (sh.length > 0) {
+          const idx = sh[0].object.userData.slotIndex;
+          const t = tributes[idx];
+          if (isAdmin) {
+            hoveredSlotIndex = idx;
+            text = t ? `${t.name || 'Keepsake'} — Click to edit / remove` : `Empty Slot ${idx + 1} — Click to place`;
+            cursor = 'pointer';
+          } else if (t) {
+            hoveredSlotIndex = idx;
+            text = `${t.name || 'Keepsake'} — Click to read tribute`;
+            cursor = 'pointer';
+          }
+        }
+      }
+      if (hoveredSlotIndex === -1 && raycaster.intersectObjects(doorRayTargets, false).length > 0) {
+        text = doorsOpen ? 'Click to close doors' : 'Click to open cabinet doors'; cursor = 'pointer';
+      }
+      renderer.domElement.style.cursor = cursor;
+      if (text) { tooltip.textContent = text; tooltip.style.left = `${e.clientX + 14}px`; tooltip.style.top = `${e.clientY + 14}px`; tooltip.style.opacity = '1'; }
+      else { tooltip.style.opacity = '0'; }
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+      updatePointer(e); raycaster.setFromCamera(pointer, camera);
+      if (doorsOpen) {
+        const sh = raycaster.intersectObjects(slotHitMeshes, false);
+        if (sh.length > 0) {
+          const idx = sh[0].object.userData.slotIndex;
+          if (isAdmin || tributes[idx]) { openTributeModal(idx); return; }
+        }
+      }
+      if (raycaster.intersectObjects(doorRayTargets, false).length > 0) { setDoorsOpen(!doorsOpen); playDoorSound(); }
+    });
+
+    // Tribute Drawer
+    let activeSlotIndex = null, draft = { type: 'frame', color: '#f5c542', name: '', dates: '', note: '', photoData: null };
+    const tributeModal = document.getElementById('tribute-modal');
+
+    function renderTypeGrid() {
+      const grid = document.getElementById('type-grid'); grid.innerHTML = '';
+      getCatalog().filter(i => i.active !== false).forEach(item => {
+        const owned = ownedItems.has(item.id), active = draft.type === item.id;
+        const btn = document.createElement('button'); btn.type = 'button';
+        btn.className = `relative rounded-xl p-2.5 flex flex-col items-center gap-1 border text-xs transition ${active ? 'bg-[#f5c542]/20 border-[#f5c542] text-white' : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'}`;
+        btn.innerHTML = `${owned
+          ? `<span class="absolute top-1 right-1 text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Owned</span>`
+          : `<span class="absolute top-1 right-1 text-[9px] px-1.5 py-0.5 rounded-full bg-[#8b3dff]/35 text-[#f5c542] border border-[#f5c542]/40">$${Number(item.price).toFixed(2)}</span>`}
+          <span class="text-lg mt-2">${item.emoji}</span><span class="font-medium text-[11px]">${item.label}</span>`;
+        btn.onclick = () => { draft.type = item.id; renderTypeGrid(); };
+        grid.appendChild(btn);
+      });
+      const sel = getCatalog().find(i => i.id === draft.type);
+      const isOwned = sel && ownedItems.has(sel.id);
+      document.getElementById('photo-upload-section').classList.toggle('hidden', draft.type !== 'frame');
+      document.getElementById('locked-item-banner').classList.toggle('hidden', isOwned);
+      if (!isOwned && sel) document.getElementById('locked-item-desc').textContent = `${sel.label} ($${Number(sel.price).toFixed(2)}) is available in the Sweet Solace Shop.`;
+      const saveBtn = document.getElementById('btn-save-keepsake');
+      saveBtn.disabled = !isOwned; saveBtn.classList.toggle('opacity-45', !isOwned);
+    }
+
+    function renderSwatches() {
+      const c = document.getElementById('color-swatches'); c.innerHTML = '';
+      COLOR_SWATCHES.forEach(s => {
+        const b = document.createElement('button'); b.type = 'button'; b.title = s.name;
+        b.className = `w-8 h-8 rounded-full border-2 transition ${draft.color.toLowerCase() === s.hex.toLowerCase() ? 'border-[#f5c542] scale-110 shadow-lg' : 'border-white/20 hover:scale-105'}`;
+        b.style.backgroundColor = s.hex; b.onclick = () => { draft.color = s.hex; renderSwatches(); }; c.appendChild(b);
+      });
+    }
+
+    function updatePhotoPreview() {
+      const img = document.getElementById('photo-preview-img'), ph = document.getElementById('photo-placeholder-icon');
+      if (draft.photoData) { img.src = draft.photoData; img.classList.remove('hidden'); ph.classList.add('hidden'); }
+      else { img.src = ''; img.classList.add('hidden'); ph.classList.remove('hidden'); }
+    }
+
+    function openTributeModal(slotIndex) {
+      activeSlotIndex = slotIndex;
+      const existing = tributes[slotIndex];
+      document.getElementById('modal-slot-badge').textContent = `Shelf Slot ${slotIndex + 1}`;
+      const visitorView = document.getElementById('visitor-tribute-view');
+      const adminForm = document.getElementById('admin-tribute-form');
+      const adminFooter = document.getElementById('admin-tribute-footer');
+
+      if (!isAdmin) {
+        if (!existing) return;
+        const cat = getCatalog().find(i => i.id === existing.type);
+        document.getElementById('modal-title').textContent = 'Memorial Tribute';
+        visitorView.classList.remove('hidden'); adminForm.classList.add('hidden'); adminFooter.classList.add('hidden');
+        document.getElementById('visitor-name').textContent = existing.name || 'Beloved Friend';
+        document.getElementById('visitor-dates').textContent = existing.dates || '';
+        document.getElementById('visitor-note').textContent = existing.note || 'Forever remembered in Pets Paradise.';
+        document.getElementById('visitor-emoji').textContent = cat?.emoji || '🐾';
+        const wrap = document.getElementById('visitor-photo-wrap');
+        if (existing.photoData) { document.getElementById('visitor-photo-img').src = existing.photoData; wrap.classList.remove('hidden'); }
+        else { wrap.classList.add('hidden'); }
+      } else {
+        document.getElementById('modal-title').textContent = existing ? 'Edit Tribute' : 'Place a Keepsake';
+        visitorView.classList.add('hidden'); adminForm.classList.remove('hidden'); adminFooter.classList.remove('hidden');
+        draft = existing ? { ...existing } : { type: 'frame', color: '#f5c542', name: '', dates: '', note: '', photoData: null };
+        document.getElementById('input-pet-name').value = draft.name || '';
+        document.getElementById('input-dates').value = draft.dates || '';
+        document.getElementById('input-note').value = draft.note || '';
+        document.getElementById('btn-remove-keepsake').classList.toggle('hidden', !existing);
+        renderTypeGrid(); renderSwatches(); updatePhotoPreview();
+      }
+      tributeModal.classList.remove('drawer-hidden-right');
+    }
+
+    function renderShopGrid() {
+      const grid = document.getElementById('shop-items-grid'); grid.innerHTML = '';
+      getCatalog().filter(i => i.active !== false).forEach(item => {
+        const owned = isAdmin && ownedItems.has(item.id);
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl p-4 bg-white/5 border border-white/12 flex flex-col justify-between gap-3';
+        card.innerHTML = `
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl bg-black/35 border border-white/10 shrink-0">${item.emoji}</div>
+            <div>
+              <h3 class="font-semibold text-sm text-white">${item.label}</h3>
+              <p class="text-[11px] muted-text mt-0.5">${item.desc}</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-white/10">
+            <span class="text-xs font-bold accent-text">${item.starter ? 'Included Free' : '$' + Number(item.price).toFixed(2)}</span>
+            ${owned
+              ? `<span class="text-[11px] px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-medium">Unlocked</span>`
+              : `<button data-buy="${item.id}" class="btn-gold px-3.5 py-1.5 rounded-xl text-[11px] font-bold">${isAdmin ? 'Purchase' : 'Gift to Owner'}</button>`}
+          </div>`;
+        card.querySelector('[data-buy]')?.addEventListener('click', () => purchaseItem(item));
+        grid.appendChild(card);
+      });
+    }
+
+    function renderBasketPanel() {
+      const panel = document.getElementById('shop-basket-panel');
+      const basket = loadJSON(STORAGE_KEY_BASKET, []);
+      document.getElementById('basket-count').textContent = String(basket.length);
+      if (!basket.length) { panel.innerHTML = `<div class="text-center muted-text py-8">Owner's Basket is empty.</div>`; return; }
+      panel.innerHTML = basket.map(b => `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-white/5 border border-white/15">
+          <div>
+            <div class="font-semibold text-white">${b.emoji} ${b.label} <span class="accent-text">$${Number(b.price).toFixed(2)}</span></div>
+            <div class="text-[11px] muted-text">From: ${b.from} • ${b.date}</div>
+          </div>
+          <div class="flex gap-2">
+            <button data-unlock-gift="${b.id}" class="btn-gold px-3 py-1.5 rounded-xl font-bold">Unlock to Place</button>
+            <button data-credit-gift="${b.id}" class="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white">Store Credit</button>
+          </div>
+        </div>`).join('');
+      panel.querySelectorAll('[data-unlock-gift]').forEach(btn => btn.onclick = () => {
+        const b = loadJSON(STORAGE_KEY_BASKET, []), g = b.find(x => x.id === btn.dataset.unlockGift);
+        if (!g) return;
+        saveJSON(STORAGE_KEY_BASKET, b.filter(x => x.id !== g.id));
+        ownedItems.add(g.itemId); saveAll(); updateAuthUI(); renderBasketPanel(); renderShopGrid();
+        showToast(`${g.label} unlocked — click any shelf slot to place it.`);
+      });
+      panel.querySelectorAll('[data-credit-gift]').forEach(btn => btn.onclick = () => {
+        const b = loadJSON(STORAGE_KEY_BASKET, []), g = b.find(x => x.id === btn.dataset.creditGift);
+        if (!g) return;
+        saveJSON(STORAGE_KEY_BASKET, b.filter(x => x.id !== g.id));
+        addWalletCredit(g.price); updateAuthUI(); renderBasketPanel();
+        showToast(`Added $${Number(g.price).toFixed(2)} Store Credit.`);
+      });
+    }
+
+    function renderAdminModal() {
+      document.getElementById('admin-visibility').value = globalCfg.visibility || 'public';
+      document.getElementById('admin-default-tod').value = globalCfg.defaultTod || 'twilight';
+      const list = document.getElementById('admin-stock-list');
+      list.innerHTML = getCatalog().map(i => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-black/30 border border-white/10">
+          <span>${i.emoji} <strong>${i.label}</strong> (${i.id}) — $${Number(i.price).toFixed(2)}</span>
+          <button data-toggle-stock="${i.id}" class="px-2.5 py-1 rounded-lg border ${i.active !== false ? 'border-emerald-400/50 text-emerald-300' : 'border-white/20 text-white/50'}">${i.active !== false ? 'Active' : 'Hidden'}</button>
+        </div>`).join('');
+      list.querySelectorAll('[data-toggle-stock]').forEach(btn => btn.onclick = () => {
+        const id = btn.dataset.toggleStock, item = getCatalog().find(x => x.id === id);
+        if (!item) return;
+        const ov = loadJSON(STORAGE_KEY_CATALOG_OVERRIDES, {});
+        ov[id] = { ...item, active: item.active === false };
+        saveJSON(STORAGE_KEY_CATALOG_OVERRIDES, ov);
+        renderAdminModal(); renderShopGrid();
+      });
+    }
+
+    // Event bindings
+    document.getElementById('photo-file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      const r = new FileReader(); r.onload = (ev) => { draft.photoData = ev.target.result; updatePhotoPreview(); };
+      r.readAsDataURL(file); e.target.value = '';
+    });
+    document.getElementById('btn-unlock-from-modal').onclick = () => { renderShopGrid(); document.getElementById('shop-modal-backdrop').classList.remove('hidden'); pingHandyPay(); };
+    document.getElementById('btn-open-shop').onclick = () => { renderShopGrid(); renderBasketPanel(); document.getElementById('shop-modal-backdrop').classList.remove('hidden'); pingHandyPay(); };
+    document.getElementById('link-gift-shop')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      renderShopGrid();
+      renderBasketPanel();
+      document.getElementById('shop-modal-backdrop').classList.remove('hidden');
+      pingHandyPay();
+    });
+    document.getElementById('btn-close-shop').onclick = () => document.getElementById('shop-modal-backdrop').classList.add('hidden');
+    document.getElementById('shop-tab-catalog').onclick = () => { document.getElementById('shop-items-grid').classList.remove('hidden'); document.getElementById('shop-basket-panel').classList.add('hidden'); };
+    document.getElementById('shop-tab-basket').onclick = () => { document.getElementById('shop-items-grid').classList.add('hidden'); document.getElementById('shop-basket-panel').classList.remove('hidden'); renderBasketPanel(); };
+    document.getElementById('toggle-demo-checkout').onchange = (e) => { demoCheckout = e.target.checked; };
+
+    document.getElementById('btn-close-modal').onclick = () => { tributeModal.classList.add('drawer-hidden-right'); activeSlotIndex = null; };
+    document.getElementById('btn-cancel-modal').onclick = () => { tributeModal.classList.add('drawer-hidden-right'); activeSlotIndex = null; };
+    document.getElementById('btn-save-keepsake').onclick = () => {
+      if (activeSlotIndex === null || !isAdmin || !ownedItems.has(draft.type)) return;
+      tributes[activeSlotIndex] = {
+        type: draft.type, color: draft.color,
+        name: document.getElementById('input-pet-name').value.trim() || 'Beloved Friend',
+        dates: document.getElementById('input-dates').value.trim(),
+        note: document.getElementById('input-note').value.trim(),
+        photoData: draft.photoData,
+      };
+      saveAll(); refreshAllSlots(); tributeModal.classList.add('drawer-hidden-right'); showToast('Tribute placed in Pets Paradise.');
+    };
+    document.getElementById('btn-remove-keepsake').onclick = () => {
+      if (activeSlotIndex === null || !isAdmin) return;
+      delete tributes[activeSlotIndex]; saveAll(); refreshAllSlots(); tributeModal.classList.add('drawer-hidden-right'); showToast('Keepsake removed.');
+    };
+
+    // Auth Modal
+    document.getElementById('btn-auth-trigger').onclick = () => {
+      if (isAdmin) { isAdmin = false; saveAll(); updateAuthUI(); showToast('Signed out to Visitor mode.'); }
+      else { document.getElementById('auth-error').classList.add('hidden'); document.getElementById('auth-passcode-input').value = ''; document.getElementById('auth-modal-backdrop').classList.remove('hidden'); }
+    };
+    document.getElementById('btn-close-auth').onclick = () => document.getElementById('auth-modal-backdrop').classList.add('hidden');
+    document.getElementById('btn-submit-auth').onclick = () => {
+      const val = document.getElementById('auth-passcode-input').value.trim();
+      if (val === (globalCfg.passcode || 'solace2026')) {
+        isAdmin = true; saveAll(); updateAuthUI();
+        document.getElementById('auth-modal-backdrop').classList.add('hidden');
+        showToast('Signed in as Creator / Admin.');
+      } else { document.getElementById('auth-error').classList.remove('hidden'); }
+    };
+
+    // Site-Admin Modal
+    document.getElementById('btn-open-admin').onclick = () => { renderAdminModal(); document.getElementById('admin-modal-backdrop').classList.remove('hidden'); };
+    document.getElementById('btn-close-admin').onclick = () => document.getElementById('admin-modal-backdrop').classList.add('hidden');
+    document.getElementById('btn-save-global').onclick = () => {
+      globalCfg.visibility = document.getElementById('admin-visibility').value;
+      globalCfg.defaultTod = document.getElementById('admin-default-tod').value;
+      const np = document.getElementById('admin-new-passcode').value.trim();
+      if (np) globalCfg.passcode = np;
+      saveAll(); applyTimeOfDay(globalCfg.defaultTod);
+      showToast('Global settings saved.');
+    };
+    document.getElementById('btn-save-stock').onclick = () => {
+      const id = document.getElementById('stock-id').value.trim();
+      const label = document.getElementById('stock-label').value.trim();
+      const price = parseFloat(document.getElementById('stock-price').value);
+      const emoji = document.getElementById('stock-emoji').value.trim() || '🐾';
+      const desc = document.getElementById('stock-desc').value.trim() || 'Sweet Solace keepsake.';
+      if (!id || !label || !Number.isFinite(price)) { showToast('Enter valid ID, name, and price.'); return; }
+      const ov = loadJSON(STORAGE_KEY_CATALOG_OVERRIDES, {});
+      ov[id] = { id, label, price, emoji, desc, active: true, starter: price <= 0 };
+      saveJSON(STORAGE_KEY_CATALOG_OVERRIDES, ov);
+      renderAdminModal(); renderShopGrid(); showToast(`Saved ${label} to shop stock.`);
+    };
+
+    const settingsDrawer = document.getElementById('settings-drawer');
+    document.getElementById('btn-open-settings').onclick = () => settingsDrawer.classList.toggle('drawer-hidden-left');
+    document.getElementById('btn-close-settings').onclick = () => settingsDrawer.classList.add('drawer-hidden-left');
+    document.getElementById('btn-toggle-fireflies').onclick = () => { prefs.fireflies = !prefs.fireflies; saveAll(); renderSettingsUI(); };
+    document.getElementById('btn-toggle-doors').onclick = () => { setDoorsOpen(!doorsOpen); playDoorSound(); };
+    document.getElementById('btn-settings-doors').onclick = () => { setDoorsOpen(!doorsOpen); playDoorSound(); };
+    document.getElementById('btn-reset-camera').onclick = () => flyToCamera('garden');
+    document.querySelectorAll('[data-cam]').forEach(btn => btn.onclick = () => flyToCamera(btn.dataset.cam));
+
+    function showToast(msg) {
+      const t = document.getElementById('toast'); t.textContent = msg;
+      t.style.opacity = '1'; t.style.transform = 'translate(-50%, 0)';
+      setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%, -8px)'; }, 2800);
+    }
+
+    // Web Audio Ambient Synthesizer
+    let audioCtx = null, masterGain = null, audioEnabled = false, chimeTimer = null, cricketTimer = null, pianoTimer = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = parseFloat(document.getElementById('audio-volume').value);
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    document.getElementById('audio-volume').addEventListener('input', (e) => { if (masterGain) masterGain.gain.value = parseFloat(e.target.value); });
+    function playDoorSound() {
+      if (!audioEnabled || !audioCtx) return;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.setValueAtTime(140, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(75, audioCtx.currentTime + 0.3);
+      g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+      o.connect(g); g.connect(masterGain); o.start(); o.stop(audioCtx.currentTime + 0.38);
+    }
+    function playChime() {
+      if (!audioEnabled || !audioCtx) return;
+      const f = [523.25, 587.33, 659.25, 783.99, 880, 1046.5][Math.floor(Math.random() * 6)];
+      const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.setValueAtTime(f, now); g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.035, now + 0.04); g.gain.exponentialRampToValueAtTime(0.0008, now + 3.2);
+      o.connect(g); g.connect(masterGain); o.start(now); o.stop(now + 3.3);
+    }
+    function playCricket() {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const t = now + i * 0.09, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(4150 + Math.random() * 180, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.006, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+        o.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.06);
+      }
+    }
+    function playPiano() {
+      if (!audioEnabled || !audioCtx) return;
+      const chord = [[261.63,329.63,392],[220,261.63,329.63],[174.61,220,261.63],[196,246.94,293.66]][Math.floor(Math.random() * 4)];
+      const now = audioCtx.currentTime;
+      chord.forEach((f, i) => {
+        const t = now + i * 0.42, o = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, t); flt.type = 'lowpass'; flt.frequency.setValueAtTime(760, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0006, t + 4.0);
+        o.connect(flt); flt.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 4.1);
+      });
+    }
+    document.getElementById('btn-audio-toggle').onclick = () => {
+      ensureAudio(); audioEnabled = !audioEnabled;
+      document.getElementById('btn-audio-toggle').textContent = audioEnabled ? 'On' : 'Off';
+      if (audioEnabled) { playChime(); chimeTimer = setInterval(playChime, 4200); cricketTimer = setInterval(playCricket, 2400); pianoTimer = setInterval(playPiano, 6800); }
+      else { clearInterval(chimeTimer); clearInterval(cricketTimer); clearInterval(pianoTimer); }
+    };
+
+    // Animation Loop
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+      if (cameraTransition) {
+        cameraTransition.progress += dt / cameraTransition.duration;
+        const p = Math.min(cameraTransition.progress, 1), ease = 1 - Math.pow(1 - p, 3);
+        camera.position.lerpVectors(cameraTransition.startPos, cameraTransition.endPos, ease);
+        controls.target.lerpVectors(cameraTransition.startTarget, cameraTransition.endTarget, ease);
+        if (p >= 1) cameraTransition = null;
+      }
+      controls.update();
+      doorAnimProgress += ((doorsOpen ? 1 : 0) - doorAnimProgress) * Math.min(1, dt * 6.5);
+      leftDoorPivot.rotation.y = -doorAnimProgress * Math.PI * 0.56;
+      rightDoorPivot.rotation.y = doorAnimProgress * Math.PI * 0.56;
+      slotGroups.forEach(s => {
+        const showGlow = doorsOpen && (isAdmin || Boolean(tributes[s.index]));
+        const h = showGlow && hoveredSlotIndex === s.index;
+        s.padMat.opacity += ((showGlow ? (h ? 0.58 : 0.2) : 0) - s.padMat.opacity) * 0.15;
+        s.padMat.emissiveIntensity += ((h ? 0.75 : 0.1) - s.padMat.emissiveIntensity) * 0.15;
+      });
+      candleFlames.forEach(c => {
+        const f = 0.88 + Math.sin(t * 14 + c.phase) * 0.12;
+        c.flame.scale.set(f, 0.9 + Math.sin(t * 17 + c.phase) * 0.18, f);
+        c.light.intensity = 1.25 * f;
+      });
+      swayingFoliage.forEach(o => { o.rotation.z = Math.sin(t * o.userData.speed + o.userData.phase) * 0.045; });
+      ripples.forEach(r => { const c = (t * 0.35 + r.userData.phase) % 1; const sc = 1 + c * 6.5; r.scale.set(sc, sc, 1); r.material.opacity = (1 - c) * 0.32; });
+      const pArr = fireflyGeo.attributes.position.array;
+      for (let i = 0; i < FIREFLY_COUNT; i++) {
+        const b = fireflyBase[i];
+        pArr[i*3] = b.x + Math.sin(t * b.speed + b.phase) * 0.55;
+        pArr[i*3+1] = b.y + Math.sin(t * b.speed * 1.4 + b.phase) * 0.38;
+        pArr[i*3+2] = b.z + Math.cos(t * b.speed * 0.9 + b.phase) * 0.55;
+      }
+      fireflyGeo.attributes.position.needsUpdate = true;
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    applyTimeOfDay(prefs.timeOfDay);
+    applyColorScheme(prefs.colorScheme);
+    updateAuthUI();
+    window.addEventListener('load', () => {
+      animate();
+      checkHandyPayReturn();
+      const loader = document.getElementById('loader');
+      setTimeout(() => { loader.style.opacity = '0'; setTimeout(() => loader.remove(), 700); }, 350);
+    });
+  </script>
+</body>
+</html>
