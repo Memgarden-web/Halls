@@ -513,6 +513,10 @@
     </div>
   </div>
 
+  <button id="cleanToggleBtn" class="glass clean-toggle-btn text-white hover:border-[#f5c542] transition" title="Hide or show screen controls">
+    👁️ Clean View
+  </button>
+
   <script>
     /*************************************************************************
      * 1. STORAGE, AUTH, SHOP CATALOG, HANDYPAY & OWNER BASKET
@@ -1321,7 +1325,8 @@
     });
 
     // Clean View toggle (matches Halls & Gardens)
-    document.getElementById('cleanToggleBtn').onclick = () => {
+    const cleanBtnEl = document.getElementById('cleanToggleBtn');
+    if (cleanBtnEl) cleanBtnEl.onclick = () => {
       const active = document.body.classList.toggle('clean-view');
       document.getElementById('cleanToggleBtn').textContent = active ? '👁️ Show Controls' : '👁️ Clean View';
     };
@@ -1546,9 +1551,7 @@
       setTimeout(() => { loader.style.opacity = '0'; setTimeout(() => loader.remove(), 700); }, 350);
     });
   </script>
-  <button id="cleanToggleBtn" class="glass clean-toggle-btn text-white hover:border-[#f5c542] transition" title="Hide or show screen controls">
-    👁️ Clean View
-  </button>
+
 
 </body>
 </html>
