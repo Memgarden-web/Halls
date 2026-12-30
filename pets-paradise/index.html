@@ -110,6 +110,28 @@
     #toast { transition: opacity 0.3s ease, transform 0.3s ease; }
     @keyframes pulse-soft { 0%, 100% { opacity: 0.78; } 50% { opacity: 1; } }
     .pulse-soft { animation: pulse-soft 2.8s ease-in-out infinite; }
+
+    /* Clean View Toggle (matches Halls & Gardens) */
+    .clean-toggle-btn {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 35;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    body.clean-view header,
+    body.clean-view footer,
+    body.clean-view #visitor-gift-banner,
+    body.clean-view #settings-drawer,
+    body.clean-view #tribute-modal {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: opacity 0.25s ease;
+    }
   </style>
 
   <!-- Three.js r128 & OrbitControls (works both on file:// and https://) -->
@@ -171,6 +193,11 @@
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
         <span class="hidden sm:inline">Themes &amp; Settings</span>
+      </button>
+
+      <!-- Copy Guest Link Button (Visible ONLY when signed in as Creator/Admin) -->
+      <button id="btn-copy-guest-link" onclick="copyGuestLink()" class="hidden glass btn-pill rounded-full px-3.5 py-2.5 text-xs sm:text-sm font-medium text-white flex items-center gap-1.5" title="Copy a guest-only link for Pets Paradise">
+        <span>🔗</span><span class="hidden sm:inline">Copy Guest Link</span>
       </button>
 
       <!-- Site Admin Portal Button (Visible ONLY when signed in as Creator/Admin) -->
@@ -582,6 +609,7 @@
     function updateAuthUI() {
       document.getElementById('visitor-gift-banner')?.classList.toggle('hidden', isAdmin);
       document.getElementById('btn-open-admin').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btn-copy-guest-link')?.classList.toggle('hidden', !isAdmin);
       document.getElementById('auth-btn-icon').textContent = isAdmin ? '🔓' : '🔐';
       document.getElementById('auth-btn-label').textContent = isAdmin ? 'Sign Out' : 'Creator Login';
       document.getElementById('shop-tab-basket').classList.toggle('hidden', !isAdmin);
@@ -1275,15 +1303,47 @@
       const r = new FileReader(); r.onload = (ev) => { draft.photoData = ev.target.result; updatePhotoPreview(); };
       r.readAsDataURL(file); e.target.value = '';
     });
-    document.getElementById('btn-unlock-from-modal').onclick = () => { renderShopGrid(); document.getElementById('shop-modal-backdrop').classList.remove('hidden'); pingHandyPay(); };
-    document.getElementById('btn-open-shop').onclick = () => { renderShopGrid(); renderBasketPanel(); document.getElementById('shop-modal-backdrop').classList.remove('hidden'); pingHandyPay(); };
+    const urlParams = new URLSearchParams(location.search);
+    const memorialId = (urlParams.get('memorial') || '').trim();
+    const isGuestMode = urlParams.get('guest') === '1';
+    const MEMORIAL_API = '/.netlify/functions/memorial';
+
+    function openMainHallsShop() {
+      const shopUrl = `/?memorial=${encodeURIComponent(memorialId)}&space=pets-paradise&openShop=1`;
+      window.open(shopUrl, '_blank', 'noopener');
+    }
+
+    document.getElementById('btn-unlock-from-modal').onclick = openMainHallsShop;
+    document.getElementById('btn-open-shop').onclick = openMainHallsShop;
     document.getElementById('link-gift-shop')?.addEventListener('click', (e) => {
       e.preventDefault();
-      renderShopGrid();
-      renderBasketPanel();
-      document.getElementById('shop-modal-backdrop').classList.remove('hidden');
-      pingHandyPay();
+      openMainHallsShop();
     });
+
+    // Clean View toggle (matches Halls & Gardens)
+    document.getElementById('cleanToggleBtn').onclick = () => {
+      const active = document.body.classList.toggle('clean-view');
+      document.getElementById('cleanToggleBtn').textContent = active ? '👁️ Show Controls' : '👁️ Clean View';
+    };
+
+    // Guest-only link generator for Creators/Admins
+    function copyGuestLink() {
+      const guestUrl = `${window.location.origin}${window.location.pathname}?memorial=${encodeURIComponent(memorialId)}&guest=1`;
+      navigator.clipboard?.writeText(guestUrl).then(() => {
+        showToast('Guest link for Pets Paradise copied!');
+      }).catch(() => {
+        showToast('Copy this link: ' + guestUrl);
+      });
+    }
+
+    // Apply Guest-Only mode when opened via ?guest=1
+    if (isGuestMode) {
+      isAdmin = false;
+      document.getElementById('btn-auth-trigger')?.classList.add('hidden');
+      document.getElementById('btn-open-admin')?.classList.add('hidden');
+      document.getElementById('btn-open-settings')?.classList.add('hidden');
+      document.getElementById('btn-copy-guest-link')?.classList.add('hidden');
+    }
     document.getElementById('btn-close-shop').onclick = () => document.getElementById('shop-modal-backdrop').classList.add('hidden');
     document.getElementById('shop-tab-catalog').onclick = () => { document.getElementById('shop-items-grid').classList.remove('hidden'); document.getElementById('shop-basket-panel').classList.add('hidden'); };
     document.getElementById('shop-tab-basket').onclick = () => { document.getElementById('shop-items-grid').classList.add('hidden'); document.getElementById('shop-basket-panel').classList.remove('hidden'); renderBasketPanel(); };
@@ -1313,13 +1373,28 @@
       else { document.getElementById('auth-error').classList.add('hidden'); document.getElementById('auth-passcode-input').value = ''; document.getElementById('auth-modal-backdrop').classList.remove('hidden'); }
     };
     document.getElementById('btn-close-auth').onclick = () => document.getElementById('auth-modal-backdrop').classList.add('hidden');
-    document.getElementById('btn-submit-auth').onclick = () => {
+    document.getElementById('btn-submit-auth').onclick = async () => {
       const val = document.getElementById('auth-passcode-input').value.trim();
-      if (val === (globalCfg.passcode || 'solace2026')) {
-        isAdmin = true; saveAll(); updateAuthUI();
-        document.getElementById('auth-modal-backdrop').classList.add('hidden');
-        showToast('Signed in as Creator / Admin.');
-      } else { document.getElementById('auth-error').classList.remove('hidden'); }
+      const errEl = document.getElementById('auth-error');
+      errEl.classList.add('hidden');
+      if (!val) { errEl.classList.remove('hidden'); return; }
+      try {
+        const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}&action=access`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: val })
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && (data.isHost || data.isAdmin || data.ok)) {
+          isAdmin = true; saveAll(); updateAuthUI();
+          document.getElementById('auth-modal-backdrop').classList.add('hidden');
+          showToast('Signed in with your Wall memorial passcode.');
+        } else {
+          errEl.classList.remove('hidden');
+        }
+      } catch (e) {
+        errEl.classList.remove('hidden');
+      }
     };
 
     // Site-Admin Modal
@@ -1471,5 +1546,9 @@
       setTimeout(() => { loader.style.opacity = '0'; setTimeout(() => loader.remove(), 700); }, 350);
     });
   </script>
+  <button id="cleanToggleBtn" class="glass clean-toggle-btn text-white hover:border-[#f5c542] transition" title="Hide or show screen controls">
+    👁️ Clean View
+  </button>
+
 </body>
 </html>
