@@ -1417,7 +1417,7 @@
       saveAll(); applyTimeOfDay(globalCfg.defaultTod);
       showToast('Global settings saved.');
     };
-    document.getElementById('btn-save-stock').onclick = () => {
+    const _btnSaveStock = document.getElementById('btn-save-stock'); if (_btnSaveStock) _btnSaveStock.onclick = () => {
       const id = document.getElementById('stock-id').value.trim();
       const label = document.getElementById('stock-label').value.trim();
       const price = parseFloat(document.getElementById('stock-price').value);
@@ -1548,11 +1548,19 @@
     applyTimeOfDay(prefs.timeOfDay);
     applyColorScheme(prefs.colorScheme);
     updateAuthUI();
-    window.addEventListener('load', () => {
-      animate();
-      checkHandyPayReturn();
+    function dismissPetsLoader() {
       const loader = document.getElementById('loader');
-      setTimeout(() => { loader.style.opacity = '0'; setTimeout(() => loader.remove(), 700); }, 350);
+      if (!loader) return;
+      loader.style.opacity = '0';
+      setTimeout(() => { try { loader.remove(); } catch {} }, 700);
+    }
+    window.addEventListener('error', () => setTimeout(dismissPetsLoader, 150));
+    window.addEventListener('unhandledrejection', () => setTimeout(dismissPetsLoader, 150));
+    setTimeout(dismissPetsLoader, 4500);
+    window.addEventListener('load', () => {
+      try { animate(); } catch (e) { console.error(e); }
+      try { checkHandyPayReturn(); } catch (e) { console.error(e); }
+      setTimeout(dismissPetsLoader, 350);
     });
   </script>
 
