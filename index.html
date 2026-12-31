@@ -1464,19 +1464,29 @@
       if (!MEMORIAL_PARAMS.memorial) return;
       state.memorialId = MEMORIAL_PARAMS.memorial;
       if (MEMORIAL_PARAMS.pass) {
-        try {
-          const res = await fetch(`/.netlify/functions/memorial?memorial=${encodeURIComponent(MEMORIAL_PARAMS.memorial)}`, {
-            headers: { "x-subadmin-pass": MEMORIAL_PARAMS.pass }
-          });
-          if (res.ok) {
-            const d = await res.json().catch(() => null);
-            if (d && (d.isSubAdmin || d.isSiteAdmin)) {
-              memorialHostUnlocked = true;
-              if (!currentUser) currentUser = { email: "memorial-host", id: "local_memorial_host" };
-              logActivity("memorial_host_unlocked", `Memorial Host unlocked via Wall passcode for ${MEMORIAL_PARAMS.memorial}`);
+        // Verify against this site's memorial service, falling back to the
+        // Memorial Plot site's copy (same function, CORS-enabled for reads)
+        // when the local one is unreachable.
+        const endpoints = [
+          "/.netlify/functions/memorial",
+          "https://sweetsolace-memorial-garden-2.netlify.app/.netlify/functions/memorial"
+        ];
+        for (const base of endpoints) {
+          try {
+            const res = await fetch(`${base}?memorial=${encodeURIComponent(MEMORIAL_PARAMS.memorial)}`, {
+              headers: { "x-subadmin-pass": MEMORIAL_PARAMS.pass }
+            });
+            if (res.ok) {
+              const d = await res.json().catch(() => null);
+              if (d && (d.isSubAdmin || d.isSiteAdmin)) {
+                memorialHostUnlocked = true;
+                if (!currentUser) currentUser = { email: "memorial-host", id: "local_memorial_host" };
+                logActivity("memorial_host_unlocked", `Memorial Host unlocked via Wall passcode for ${MEMORIAL_PARAMS.memorial} (${base.includes("sweetsolace-memorial-garden-2") ? "Plot fallback" : "local"})`);
+                break;
+              }
             }
-          }
-        } catch (e) { /* network hiccup — the host can still sign in normally */ }
+          } catch (e) { /* this copy unreachable — try the next */ }
+        }
         // Scrub the passcode from the address bar, like the other spaces do.
         try {
           const clean = new URL(window.location.href);
@@ -4455,14 +4465,35 @@
     }
 
     async function verifyHandyPaySession(sessionId) {
-      const data = await handyPayApiCall("verify-session", { id: sessionId });
-      return {
-        status: String(data.status || "unknown"),
-        // amountTotal arrives in cents; the app works in major units.
-        amountTotal: data.amountTotal != null ? Number(data.amountTotal) / 100 : null,
-        currency: data.currency || "USD",
-        metadata: data.metadata || {}
-      };
+      try {
+        const data = await handyPayApiCall("verify-session", { id: sessionId });
+        return {
+          status: String(data.status || "unknown"),
+          // amountTotal arrives in cents; the app works in major units.
+          amountTotal: data.amountTotal != null ? Number(data.amountTotal) / 100 : null,
+          currency: data.currency || "USD",
+          metadata: data.metadata || {}
+        };
+      } catch (localErr) {
+        // This site's HandyPay function is unavailable — fall back to the
+        // central Memorial Shop, which has already verified the payment
+        // with its own HandyPay key and recorded it in the central ledger.
+        const r = await fetch("https://sweetsolace-shop.netlify.app/.netlify/functions/shop?action=confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId })
+        });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d && d.recorded && d.txn) {
+          return {
+            status: "paid",
+            amountTotal: (Number(d.txn.grossCents) || 0) / 100,
+            currency: d.txn.currency || "USD",
+            metadata: d.txn.meta || {}
+          };
+        }
+        throw localErr;
+      }
     }
 
     function markHandyPaySessionProcessed(sessionId) {
@@ -4717,6 +4748,17 @@
         return;
       }
 
+      // The buyer chose "Convert to Store Credit" at the central checkout:
+      // the purchase became Shop Credit (claim code shown at checkout), so
+      // no emblem is placed or delivered.
+      if (urlParams.get("ss_converted") === "1") {
+        localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+        pendingCheckout = null;
+        document.getElementById("handypay-return-banner").classList.add("hidden");
+        logActivity("shop_credit_converted", `Purchase converted to Shop Credit — claim code shown at checkout`);
+        setStatus("Your purchase was converted to Shop Credit — the claim code was shown at checkout.");
+        return;
+      }
       // Order fully covered by Shop Credit at the central checkout — no
       // card charge, so there is no session to verify; the Shop already
       // validated and settled the credit server-side.

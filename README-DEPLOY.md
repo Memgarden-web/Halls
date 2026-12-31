@@ -51,3 +51,26 @@ Publish directory: `.`
 | `GARDEN_PASSCODE_SECRET` | Recommended | Same shared secret as the Memorial Wall — keeps MEM-XXXX passcodes private |
 | `HANDYPAY_API_KEY` | Optional | Only used by this site's own function for verifying returns; the payment session itself is created by the central Shop |
 | `MAIN_SITE_URL` | Optional | Defaults to `https://sweetsolace-memorial-garden-1.netlify.app` |
+
+---
+
+## If the Creator passcode from the Wall doesn't work on Pets Paradise / the Hall
+
+The MEM-XXXX passcode is verified by this site's copy of the memorial
+service (`netlify/functions/memorial.mjs`). If entering it does nothing:
+
+1. On the **halls** Netlify site, check that these environment variables
+   match the Memorial Plot site's values (Site configuration → Environment
+   variables):
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (same Supabase project)
+   - `GARDEN_PASSCODE_SECRET` (same value as the Memorial Wall)
+2. Make sure this package was actually deployed (the older deployed version
+   had no passcode support at all on Pets Paradise).
+3. As of this update the pages **automatically fall back to the Memorial
+   Plot site's service** for verification, so the passcode keeps working
+   even while this site's own copy is misconfigured — but fixing the
+   environment variables above is still recommended.
+
+With everything configured, arriving from the Memorial Wall / Memorial
+Plot with the passcode in the link unlocks Creator/Host mode instantly,
+and the passcode is remembered on the device.

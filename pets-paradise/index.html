@@ -419,8 +419,9 @@
       <!-- Admin Delivery Choice -->
       <div id="owner-delivery-bar" class="hidden px-6 py-2.5 bg-purple-950/50 border-b border-white/10 text-xs flex flex-wrap items-center gap-4">
         <span class="accent-text font-semibold">Delivery:</span>
-        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="unlock" checked class="accent-[#f5c542]" /> Unlock to Place</label>
-        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="basket" class="accent-[#f5c542]" /> Owner Basket</label>
+        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="unlock" checked class="accent-[#f5c542]" /> Place Immediately</label>
+        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="basket" class="accent-[#f5c542]" /> Send to Basket</label>
+        <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="owner-delivery" value="credit" class="accent-[#f5c542]" /> Convert to Store Credit</label>
         <span class="ml-auto text-white/75">Store Credit: <strong id="wallet-bal-label" class="accent-text">$0.00</strong></span>
       </div>
 
@@ -429,6 +430,7 @@
 
       <div class="px-6 py-3.5 border-t border-white/10 bg-black/30 flex flex-wrap items-center justify-between gap-2 text-[11px] muted-text">
         <span>Secured by HandyPay (<code class="accent-text">/.netlify/functions/handypay</code>)</span>
+        <button id="btn-open-full-shop" class="px-3 py-1.5 rounded-lg border border-[#f5c542]/40 text-[#f5c542] hover:bg-[#f5c542]/10 transition font-semibold">🛍️ Browse the full Memorial Shop →</button>
         <label class="flex items-center gap-1.5 cursor-pointer">
           <input id="toggle-demo-checkout" type="checkbox" class="accent-[#f5c542]" />
           <span>Demo fallback (local test)</span>
@@ -661,68 +663,136 @@
       }
     }
 
-    function fulfillPurchase(item, paymentMethod) {
-      const delivery = isAdmin ? (document.querySelector('input[name="owner-delivery"]:checked')?.value || 'unlock') : 'basket';
+    // ---- Purchase quantity (remembered per item across re-renders) ----
+    const qtyState = {};
+    const clampPurchaseQty = (n) => Math.max(1, Math.min(20, Math.round(Number(n) || 1)));
+    function stepQty(itemId, delta) {
+      qtyState[itemId] = clampPurchaseQty((qtyState[itemId] || 1) + delta);
+      const lbl = document.querySelector(`[data-qty-label="${itemId}"]`);
+      if (lbl) lbl.textContent = String(qtyState[itemId]);
+    }
+
+    function fulfillPurchase(item, paymentMethod, opts = {}) {
+      const qty = clampPurchaseQty(opts.qty || 1);
+      // Delivery survives the central-checkout redirect via the pending
+      // record; live DOM radios are only the demo-time fallback.
+      const delivery = opts.delivery || (isAdmin ? (document.querySelector('input[name="owner-delivery"]:checked')?.value || 'unlock') : 'basket');
+      if (delivery === 'credit' && isAdmin) {
+        // Demo/local purchases credit the local wallet; live purchases with
+        // this delivery are converted to central Shop Credit at the checkout
+        // (the claim code is shown there) and never reach this function.
+        addWalletCredit(Number(item.price) * qty);
+        updateAuthUI(); renderBasketPanel();
+        showToast(`${qty} × ${item.label} converted to Store Credit ($${(Number(item.price) * qty).toFixed(2)}).`);
+        return;
+      }
       if (delivery === 'basket' || !isAdmin) {
         const basket = loadJSON(STORAGE_KEY_BASKET, []);
-        basket.unshift({ id: `gift_${Date.now()}`, itemId: item.id, label: item.label, emoji: item.emoji, price: item.price, from: isAdmin ? 'Owner' : 'Guest Visitor', paymentMethod, date: new Date().toLocaleDateString() });
+        basket.unshift({ id: `gift_${Date.now()}`, itemId: item.id, label: item.label, emoji: item.emoji, price: item.price, qty, from: isAdmin ? 'Owner' : 'Guest Visitor', paymentMethod, date: new Date().toLocaleDateString() });
         saveJSON(STORAGE_KEY_BASKET, basket);
         updateAuthUI(); renderShopGrid(); renderBasketPanel();
-        showToast(isAdmin ? `${item.label} sent to Owner Basket.` : `Thank you! ${item.label} sent to Owner's Basket.`);
+        showToast(isAdmin
+          ? `${qty > 1 ? qty + ' × ' : ''}${item.label} sent to Owner Basket.`
+          : `Thank you! ${qty > 1 ? qty + ' × ' : ''}${item.label} sent to Owner's Basket.`);
       } else {
         ownedItems.add(item.id); saveAll();
         updateAuthUI(); renderShopGrid();
         if (activeSlotIndex !== null) renderTypeGrid();
-        showToast(`${item.label} unlocked — click any shelf slot to place it!`);
+        showToast(`${qty > 1 ? qty + ' × ' : ''}${item.label} unlocked — click any shelf slot to place ${qty > 1 ? 'them' : 'it'}!`);
       }
     }
 
     async function purchaseItem(item) {
-      if (demoCheckout) { fulfillPurchase(item, 'demo'); return; }
+      const qty = clampPurchaseQty(qtyState[item.id] || 1);
+      const delivery = isAdmin ? (document.querySelector('input[name="owner-delivery"]:checked')?.value || 'unlock') : 'basket';
+      if (demoCheckout) { fulfillPurchase(item, 'demo', { qty, delivery }); return; }
       // All payments in the Sweet Solace family are handled centrally by the
       // Memorial Shop's checkout page with a single HandyPay arrangement.
-      // This page keeps fulfilling the order (basket / unlock) when the
-      // buyer returns with a verified session id.
+      // This page keeps fulfilling the order (place / basket / credit) when
+      // the buyer returns with a verified session id.
       const u = new URL('https://sweetsolace-shop.netlify.app/checkout.html');
       u.searchParams.set('name', item.label);
       u.searchParams.set('sku', item.id);
       u.searchParams.set('unit', String(Math.round(Number(item.price) * 100)));
-      u.searchParams.set('qty', '1');
+      u.searchParams.set('qty', String(qty));
       u.searchParams.set('source', 'pets');
       u.searchParams.set('compartment', 'pets-hall-garden');
       if (memorialId) u.searchParams.set('memorial', memorialId);
       u.searchParams.set('hall', 'pets-paradise');
+      if (delivery === 'credit') u.searchParams.set('credit', '1');
       const back = new URL(window.location.origin + window.location.pathname);
       if (memorialId) back.searchParams.set('memorial', memorialId);
       u.searchParams.set('return', back.toString());
-      saveJSON(STORAGE_KEY_PENDING_HP, { id: item.id });
+      // The chosen delivery + quantity must survive the redirect, because
+      // the page reloads on return and the radio buttons reset.
+      saveJSON(STORAGE_KEY_PENDING_HP, { id: item.id, qty, delivery, ts: Date.now() });
       window.location.href = u.toString();
     }
 
     async function checkHandyPayReturn() {
       const p = new URLSearchParams(window.location.search);
       const hp = p.get('hp'), sid = p.get('session_id');
-      if (!hp) return;
-      p.delete('hp'); p.delete('session_id');
+      const converted = p.get('ss_converted') === '1';
+      const creditPaid = p.get('ss_credit') === '1';
+      if (!hp && !converted && !creditPaid) return;
+      p.delete('hp'); p.delete('session_id'); p.delete('ss_converted'); p.delete('ss_credit');
       window.history.replaceState({}, document.title, `${window.location.pathname}${p.toString() ? '?' + p.toString() : ''}`);
+      const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
+
+      // The buyer chose "Convert to Store Credit" at checkout — the purchase
+      // became central Shop Credit (claim code shown at checkout), so there
+      // is nothing to place or deliver here.
+      if (converted) {
+        saveJSON(STORAGE_KEY_PENDING_HP, null);
+        showToast('🪙 Your purchase was converted to Shop Credit — the claim code was shown at checkout.');
+        return;
+      }
       // Order fully covered by Shop Credit at the central checkout — no
       // card charge, so there is no session to verify; the Shop already
       // validated and settled the credit.
-      if (hp === '1' && p.get('ss_credit') === '1') {
-        const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
+      if (creditPaid) {
+        saveJSON(STORAGE_KEY_PENDING_HP, null);
         const item = getCatalog().find(i => i.id === (pend?.id));
-        if (item) fulfillPurchase(item, 'shop-credit');
+        if (item) fulfillPurchase(item, 'shop-credit', { qty: pend?.qty || 1, delivery: pend?.delivery });
         return;
       }
       if (hp === '1' && sid) {
+        // Verify with this site's HandyPay function; if that is unavailable,
+        // fall back to the central Shop, which has already verified and
+        // recorded the payment in the central ledger.
+        let ok = false, status = null;
         try {
           const d = await handyPayApiCall('verify-session', { id: sid });
-          if (['paid', 'complete', 'succeeded'].includes(d.status)) {
-            const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
-            const item = getCatalog().find(i => i.id === (pend?.id || d.metadata?.sku));
-            if (item) fulfillPurchase(item, 'handypay');
+          status = d.status;
+          ok = ['paid', 'complete', 'succeeded'].includes(d.status);
+        } catch (e) { /* local verify unavailable — try the Shop below */ }
+        if (!ok) {
+          try {
+            const r = await fetch('https://sweetsolace-shop.netlify.app/.netlify/functions/shop?action=confirm', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid })
+            });
+            const d = await r.json().catch(() => null);
+            if (r.ok && d && d.recorded) ok = true;
+          } catch (e) { /* Shop unreachable too */ }
+        }
+        if (ok) {
+          saveJSON(STORAGE_KEY_PENDING_HP, null);
+          let sku = pend?.id, qty = clampPurchaseQty(pend?.qty || 1);
+          if (!sku) {
+            try {
+              const r2 = await fetch('https://sweetsolace-shop.netlify.app/.netlify/functions/shop?action=confirm', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid })
+              });
+              const d2 = await r2.json().catch(() => null);
+              if (d2 && d2.txn) { sku = d2.txn.sku; qty = clampPurchaseQty(d2.txn.qty || qty); }
+            } catch (e2) {}
           }
-        } catch { showToast('Could not verify HandyPay session.'); }
+          const item = getCatalog().find(i => i.id === sku);
+          if (item) fulfillPurchase(item, 'handypay', { qty, delivery: pend?.delivery });
+          else showToast('Payment verified — but that item is no longer in the catalog.');
+        } else {
+          showToast(status ? `HandyPay reports this checkout as "${status}".` : 'Could not verify the HandyPay session — if you paid, contact support with the session id.');
+        }
       }
     }
 
@@ -1248,13 +1318,22 @@
               <p class="text-[11px] muted-text mt-0.5">${item.desc}</p>
             </div>
           </div>
-          <div class="flex items-center justify-between pt-2 border-t border-white/10">
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
             <span class="text-xs font-bold accent-text">${item.starter ? 'Included Free' : '$' + Number(item.price).toFixed(2)}</span>
             ${owned
               ? `<span class="text-[11px] px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-medium">Unlocked</span>`
-              : `<button data-buy="${item.id}" class="btn-gold px-3.5 py-1.5 rounded-xl text-[11px] font-bold">${isAdmin ? 'Purchase' : 'Gift to Owner'}</button>`}
+              : `<div class="flex items-center gap-2">
+                  <div class="flex items-center rounded-xl border border-white/20 overflow-hidden" title="Choose how many you want">
+                    <button data-qty-minus="${item.id}" aria-label="Decrease quantity" class="w-7 h-8 hover:bg-white/10 text-white/80 font-bold">−</button>
+                    <span data-qty-label="${item.id}" class="w-8 text-center text-xs font-bold text-white">1</span>
+                    <button data-qty-plus="${item.id}" aria-label="Increase quantity" class="w-7 h-8 hover:bg-white/10 text-white/80 font-bold">+</button>
+                  </div>
+                  <button data-buy="${item.id}" class="btn-gold px-3.5 py-1.5 rounded-xl text-[11px] font-bold">${isAdmin ? 'Purchase' : 'Gift to Owner'}</button>
+                </div>`}
           </div>`;
         card.querySelector('[data-buy]')?.addEventListener('click', () => purchaseItem(item));
+        card.querySelector('[data-qty-minus]')?.addEventListener('click', () => stepQty(item.id, -1));
+        card.querySelector('[data-qty-plus]')?.addEventListener('click', () => stepQty(item.id, +1));
         grid.appendChild(card);
       });
     }
@@ -1267,12 +1346,13 @@
       panel.innerHTML = basket.map(b => `
         <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-white/5 border border-white/15">
           <div>
-            <div class="font-semibold text-white">${b.emoji} ${b.label} <span class="accent-text">$${Number(b.price).toFixed(2)}</span></div>
+            <div class="font-semibold text-white">${b.emoji} ${b.label}${(b.qty || 1) > 1 ? ` <span class="accent-text">×${b.qty}</span>` : ''} <span class="accent-text">$${(Number(b.price) * (b.qty || 1)).toFixed(2)}</span></div>
             <div class="text-[11px] muted-text">From: ${b.from} • ${b.date}</div>
           </div>
           <div class="flex gap-2">
-            <button data-unlock-gift="${b.id}" class="btn-gold px-3 py-1.5 rounded-xl font-bold">Unlock to Place</button>
-            <button data-credit-gift="${b.id}" class="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white">Store Credit</button>
+            <button data-unlock-gift="${b.id}" class="btn-gold px-3.5 py-1.5 rounded-xl font-bold" title="Unlock this keepsake so you can place it on any shelf slot in Pets Paradise">🪄 Place</button>
+            <button data-credit-gift="${b.id}" class="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white" title="Convert this gift to Store Credit instead of placing it">🪙 To Credit</button>
+            <button data-remove-gift="${b.id}" class="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-rose-300" title="Remove this item from the basket">✕</button>
           </div>
         </div>`).join('');
       panel.querySelectorAll('[data-unlock-gift]').forEach(btn => btn.onclick = () => {
@@ -1280,14 +1360,21 @@
         if (!g) return;
         saveJSON(STORAGE_KEY_BASKET, b.filter(x => x.id !== g.id));
         ownedItems.add(g.itemId); saveAll(); updateAuthUI(); renderBasketPanel(); renderShopGrid();
-        showToast(`${g.label} unlocked — click any shelf slot to place it.`);
+        showToast(`${(g.qty || 1) > 1 ? g.qty + ' × ' : ''}${g.label} unlocked — click any shelf slot to place ${g.qty > 1 ? 'them' : 'it'}.`);
       });
       panel.querySelectorAll('[data-credit-gift]').forEach(btn => btn.onclick = () => {
         const b = loadJSON(STORAGE_KEY_BASKET, []), g = b.find(x => x.id === btn.dataset.creditGift);
         if (!g) return;
         saveJSON(STORAGE_KEY_BASKET, b.filter(x => x.id !== g.id));
-        addWalletCredit(g.price); updateAuthUI(); renderBasketPanel();
-        showToast(`Added $${Number(g.price).toFixed(2)} Store Credit.`);
+        addWalletCredit(Number(g.price) * (g.qty || 1)); updateAuthUI(); renderBasketPanel();
+        showToast(`Added $${(Number(g.price) * (g.qty || 1)).toFixed(2)} Store Credit.`);
+      });
+      panel.querySelectorAll('[data-remove-gift]').forEach(btn => btn.onclick = () => {
+        const b = loadJSON(STORAGE_KEY_BASKET, []), g = b.find(x => x.id === btn.dataset.removeGift);
+        if (!g) return;
+        saveJSON(STORAGE_KEY_BASKET, b.filter(x => x.id !== g.id));
+        renderBasketPanel(); updateAuthUI();
+        showToast(`Removed ${g.label} from the basket.`);
       });
     }
 
@@ -1329,23 +1416,36 @@
     // stay unlocked.
     const urlHostPass = (urlParams.get('pass') || '').trim();
     const PERSIST_PASS_KEY = 'garden_pass_persist_' + memorialId;
+    // The Memorial Plot site runs the same passcode service and is the
+    // trusted fallback when this site's own copy is unreachable.
+    const PLOT_MEMORIAL_API = 'https://sweetsolace-memorial-garden-2.netlify.app/.netlify/functions/memorial';
+    let lastUnlockFailReason = '';
     async function tryUnlockMemorialHost(passCandidate, { quiet = false } = {}) {
       if (!memorialId || !passCandidate) return false;
-      try {
-        const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}`, {
-          headers: { 'x-subadmin-pass': passCandidate }
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data && (data.isSubAdmin || data.isSiteAdmin)) {
-            isAdmin = true;
-            try { localStorage.setItem(PERSIST_PASS_KEY, passCandidate); } catch (e) {}
-            saveAll(); updateAuthUI();
-            if (!quiet) showToast('🔑 Creator mode unlocked with your Memorial passcode.');
-            return true;
+      let sawService = false, sawInvalid = false;
+      for (const base of [MEMORIAL_API, PLOT_MEMORIAL_API]) {
+        try {
+          const res = await fetch(`${base}?memorial=${encodeURIComponent(memorialId)}`, {
+            headers: { 'x-subadmin-pass': passCandidate }
+          });
+          if (res.ok) {
+            sawService = true;
+            const data = await res.json().catch(() => null);
+            if (data && (data.isSubAdmin || data.isSiteAdmin)) {
+              isAdmin = true;
+              try { localStorage.setItem(PERSIST_PASS_KEY, passCandidate); } catch (e) {}
+              saveAll(); updateAuthUI(); renderShopGrid();
+              if (!quiet) showToast('🔑 Creator mode unlocked with your Memorial passcode.');
+              return true;
+            }
+            sawInvalid = true;
           }
-        }
-      } catch (e) { /* offline — the manual gate still works */ }
+        } catch (e) { /* this copy unreachable — try the next */ }
+      }
+      lastUnlockFailReason = sawService || sawInvalid
+        ? 'That passcode did not match this memorial. Copy the MEM-XXXX code from the memorial\'s Dashboard on the Memorial Wall and try again.'
+        : 'Could not reach the memorial service. Ask the site owner to check SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and GARDEN_PASSCODE_SECRET on the Halls & Gardens Netlify site.';
+      if (!quiet) showToast('⚠️ ' + lastUnlockFailReason);
       return false;
     }
     (async () => {
@@ -1370,11 +1470,24 @@
       window.open(shopUrl, '_blank', 'noopener');
     }
 
-    document.getElementById('btn-unlock-from-modal').onclick = openMainHallsShop;
-    document.getElementById('btn-open-shop').onclick = openMainHallsShop;
+    function openLocalShopModal() {
+      renderShopGrid();
+      if (isAdmin) renderBasketPanel();
+      document.getElementById('shop-modal-backdrop').classList.remove('hidden');
+    }
+    window.openLocalShopModal = openLocalShopModal;
+    function closeLocalShopModal() {
+      document.getElementById('shop-modal-backdrop').classList.add('hidden');
+    }
+    // The in-page Shop keeps the whole purchase flow in context: quantity
+    // selection, the delivery choice (place now / basket / credit) and the
+    // Owner Basket all live here. The full central Memorial Shop (all four
+    // stock compartments) stays one click away via the footer link.
+    document.getElementById('btn-unlock-from-modal').onclick = openLocalShopModal;
+    document.getElementById('btn-open-shop').onclick = openLocalShopModal;
     document.getElementById('link-gift-shop')?.addEventListener('click', (e) => {
       e.preventDefault();
-      openMainHallsShop();
+      openLocalShopModal();
     });
 
     // Clean View toggle (matches Halls & Gardens)
@@ -1402,7 +1515,8 @@
       document.getElementById('btn-open-settings')?.classList.add('hidden');
       document.getElementById('btn-copy-guest-link')?.classList.add('hidden');
     }
-    document.getElementById('btn-close-shop').onclick = () => document.getElementById('shop-modal-backdrop').classList.add('hidden');
+    document.getElementById('btn-close-shop').onclick = () => closeLocalShopModal();
+    document.getElementById('btn-open-full-shop').onclick = openMainHallsShop;
     document.getElementById('shop-tab-catalog').onclick = () => { document.getElementById('shop-items-grid').classList.remove('hidden'); document.getElementById('shop-basket-panel').classList.add('hidden'); };
     document.getElementById('shop-tab-basket').onclick = () => { document.getElementById('shop-items-grid').classList.add('hidden'); document.getElementById('shop-basket-panel').classList.remove('hidden'); renderBasketPanel(); };
     document.getElementById('toggle-demo-checkout').onchange = (e) => { demoCheckout = e.target.checked; };
@@ -1444,11 +1558,12 @@
         return;
       }
       // 2. Otherwise verify the Wall-issued Host passcode (MEM-XXXX) through
-      // the shared memorial function.
-      if (await tryUnlockMemorialHost(val)) {
+      // the shared memorial function (with the Plot service as fallback).
+      if (await tryUnlockMemorialHost(val, { quiet: true })) {
         document.getElementById('auth-modal-backdrop').classList.add('hidden');
         return;
       }
+      errEl.textContent = lastUnlockFailReason || 'Incorrect passcode. Please try again.';
       errEl.classList.remove('hidden');
     };
 
