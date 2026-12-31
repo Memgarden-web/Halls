@@ -1384,23 +1384,31 @@
       const errEl = document.getElementById('auth-error');
       errEl.classList.add('hidden');
       if (!val) { errEl.classList.remove('hidden'); return; }
-      try {
-        const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}&action=access`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ passcode: val })
-        });
-        const data = await res.json().catch(() => null);
-        if (res.ok && data && (data.isHost || data.isAdmin || data.ok)) {
-          isAdmin = true; saveAll(); updateAuthUI();
-          document.getElementById('auth-modal-backdrop').classList.add('hidden');
-          showToast('Signed in with your Wall memorial passcode.');
-        } else {
-          errEl.classList.remove('hidden');
-        }
-      } catch (e) {
-        errEl.classList.remove('hidden');
+      // 1. Allow Site-Admin / default creator passcode immediately
+      if (val === (globalCfg.passcode || 'solace2026')) {
+        isAdmin = true; saveAll(); updateAuthUI();
+        document.getElementById('auth-modal-backdrop').classList.add('hidden');
+        showToast('Signed in as Creator / Admin.');
+        return;
       }
+      // 2. Otherwise verify against the unified Wall memorial endpoint
+      if (memorialId) {
+        try {
+          const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}&action=access`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ passcode: val })
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && (data.isHost || data.isAdmin || data.ok)) {
+            isAdmin = true; saveAll(); updateAuthUI();
+            document.getElementById('auth-modal-backdrop').classList.add('hidden');
+            showToast('Signed in with your Wall memorial passcode.');
+            return;
+          }
+        } catch (e) {}
+      }
+      errEl.classList.remove('hidden');
     };
 
     // Site-Admin Modal
