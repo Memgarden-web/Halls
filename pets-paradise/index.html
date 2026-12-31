@@ -679,19 +679,24 @@
 
     async function purchaseItem(item) {
       if (demoCheckout) { fulfillPurchase(item, 'demo'); return; }
-      const cents = Math.round(Number(item.price) * 100);
-      const base = `${window.location.origin}${window.location.pathname}`;
-      try {
-        const data = await handyPayApiCall('create-session', {
-          name: item.label, amount: cents, currency: 'USD', quantity: 1,
-          success_url: `${base}?hp=1&session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${base}?hp=0`,
-          metadata: { hall_key: 'pets-paradise', sku: item.id, unit_price_cents: String(cents) }
-        });
-        saveJSON(STORAGE_KEY_PENDING_HP, { id: item.id, sessionId: data.sessionId });
-        window.location.href = data.url;
-      } catch (e) {
-        showToast(`HandyPay unavailable: ${e.message}`);
-      }
+      // All payments in the Sweet Solace family are handled centrally by the
+      // Memorial Shop's checkout page with a single HandyPay arrangement.
+      // This page keeps fulfilling the order (basket / unlock) when the
+      // buyer returns with a verified session id.
+      const u = new URL('https://sweetsolace-shop.netlify.app/checkout.html');
+      u.searchParams.set('name', item.label);
+      u.searchParams.set('sku', item.id);
+      u.searchParams.set('unit', String(Math.round(Number(item.price) * 100)));
+      u.searchParams.set('qty', '1');
+      u.searchParams.set('source', 'pets');
+      u.searchParams.set('compartment', 'pets-hall-garden');
+      if (memorialId) u.searchParams.set('memorial', memorialId);
+      u.searchParams.set('hall', 'pets-paradise');
+      const back = new URL(window.location.origin + window.location.pathname);
+      if (memorialId) back.searchParams.set('memorial', memorialId);
+      u.searchParams.set('return', back.toString());
+      saveJSON(STORAGE_KEY_PENDING_HP, { id: item.id });
+      window.location.href = u.toString();
     }
 
     async function checkHandyPayReturn() {
@@ -700,6 +705,15 @@
       if (!hp) return;
       p.delete('hp'); p.delete('session_id');
       window.history.replaceState({}, document.title, `${window.location.pathname}${p.toString() ? '?' + p.toString() : ''}`);
+      // Order fully covered by Shop Credit at the central checkout — no
+      // card charge, so there is no session to verify; the Shop already
+      // validated and settled the credit.
+      if (hp === '1' && p.get('ss_credit') === '1') {
+        const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
+        const item = getCatalog().find(i => i.id === (pend?.id));
+        if (item) fulfillPurchase(item, 'shop-credit');
+        return;
+      }
       if (hp === '1' && sid) {
         try {
           const d = await handyPayApiCall('verify-session', { id: sid });
@@ -1307,6 +1321,49 @@
     const isGuestMode = urlParams.get('guest') === '1';
     const MEMORIAL_API = '/.netlify/functions/memorial';
 
+    // ---- Sweet Solace network integration ----
+    // The Memorial Wall (and the other Sweet Solace spaces) link here with
+    // ?pass=MEM-XXXX — the same passcode the Wall shows to the memorial's
+    // owner in their Dashboard. It auto-unlocks Creator mode, no re-typing.
+    // The passcode is also remembered on this device so returning creators
+    // stay unlocked.
+    const urlHostPass = (urlParams.get('pass') || '').trim();
+    const PERSIST_PASS_KEY = 'garden_pass_persist_' + memorialId;
+    async function tryUnlockMemorialHost(passCandidate, { quiet = false } = {}) {
+      if (!memorialId || !passCandidate) return false;
+      try {
+        const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}`, {
+          headers: { 'x-subadmin-pass': passCandidate }
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && (data.isSubAdmin || data.isSiteAdmin)) {
+            isAdmin = true;
+            try { localStorage.setItem(PERSIST_PASS_KEY, passCandidate); } catch (e) {}
+            saveAll(); updateAuthUI();
+            if (!quiet) showToast('🔑 Creator mode unlocked with your Memorial passcode.');
+            return true;
+          }
+        }
+      } catch (e) { /* offline — the manual gate still works */ }
+      return false;
+    }
+    (async () => {
+      if (urlHostPass) {
+        // Scrub the passcode from the address bar first…
+        try {
+          const clean = new URL(location.href);
+          clean.searchParams.delete('pass');
+          window.history.replaceState({}, '', clean.pathname + (clean.searchParams.toString() ? '?' + clean.searchParams.toString() : ''));
+        } catch (e) {}
+        await tryUnlockMemorialHost(urlHostPass);
+      } else if (!isGuestMode && !isAdmin) {
+        // Returning creator on this device — silently re-verify.
+        const saved = (() => { try { return localStorage.getItem(PERSIST_PASS_KEY) || ''; } catch (e) { return ''; } })();
+        if (saved) tryUnlockMemorialHost(saved, { quiet: true });
+      }
+    })();
+
     const SHOP_SITE_URL = 'https://sweetsolace-shop.netlify.app/';
     function openMainHallsShop() {
       const shopUrl = `${SHOP_SITE_URL}?memorial=${encodeURIComponent(memorialId)}&space=pets-paradise&return=${encodeURIComponent(window.location.href)}`;
@@ -1386,22 +1443,11 @@
         showToast('Signed in as Creator / Admin.');
         return;
       }
-      // 2. Otherwise verify against the unified Wall memorial endpoint
-      if (memorialId) {
-        try {
-          const res = await fetch(`${MEMORIAL_API}?memorial=${encodeURIComponent(memorialId)}&action=access`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ passcode: val })
-          });
-          const data = await res.json().catch(() => null);
-          if (res.ok && data && (data.isHost || data.isAdmin || data.ok)) {
-            isAdmin = true; saveAll(); updateAuthUI();
-            document.getElementById('auth-modal-backdrop').classList.add('hidden');
-            showToast('Signed in with your Wall memorial passcode.');
-            return;
-          }
-        } catch (e) {}
+      // 2. Otherwise verify the Wall-issued Host passcode (MEM-XXXX) through
+      // the shared memorial function.
+      if (await tryUnlockMemorialHost(val)) {
+        document.getElementById('auth-modal-backdrop').classList.add('hidden');
+        return;
       }
       errEl.classList.remove('hidden');
     };

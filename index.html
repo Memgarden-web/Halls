@@ -1418,6 +1418,108 @@
     const urlParams = new URLSearchParams(window.location.search);
     const sharedRoomId = urlParams.get("room");
 
+    // ---- Sweet Solace network integration ----
+    // This Hall can be opened from the Memorial Wall / Memorial Plot with
+    //   ?memorial=<id>&space=hall|garden&pass=MEM-XXXX&cat=<wall category>
+    // The memorial id links this Hall to its memorial; the passcode (issued
+    // by the Memorial Wall, shown only to the memorial's owner) unlocks a
+    // "Memorial Host" session so the owner arrives already in control.
+    const MEMORIAL_PARAMS = {
+      memorial: (urlParams.get("memorial") || "").trim(),
+      space: (urlParams.get("space") || "").trim(), // hall | garden
+      cat: (urlParams.get("cat") || "").trim(),     // Wall category
+      pass: (urlParams.get("pass") || "").trim(),   // MEM-XXXX Host passcode
+    };
+    let memorialHostUnlocked = false;
+    const SHOP_SITE_URL = "https://sweetsolace-shop.netlify.app";
+    // The Shop stock compartment that matches this memorial:
+    // Child loss -> Kids · Pet loss -> Pets · everything else -> Adult.
+    function memorialCompartment() {
+      if (MEMORIAL_PARAMS.cat === "Child loss") return "kids-hall-garden";
+      if (MEMORIAL_PARAMS.cat === "Pet loss") return "pets-hall-garden";
+      if (MEMORIAL_PARAMS.space === "garden" || MEMORIAL_PARAMS.space === "hall") return "adult-hall-garden";
+      return "";
+    }
+    // Deterministic room id for a memorial's Hall, so every visitor of the
+    // same memorial always lands in the same Hall (uuid-format for the
+    // Supabase rooms table).
+    function memorialRoomUuid() {
+      const name = "sweet-solace-memorial-hall-" + String(MEMORIAL_PARAMS.memorial);
+      // Deterministic hash (djb2 + FNV mix) formatted as a UUID.
+      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      for (let i = 0; i < name.length; i++) {
+        h1 = ((h1 ^ name.charCodeAt(i)) * 0x01000193) >>> 0;
+        h2 = ((h2 + name.charCodeAt(i) * (i + 7)) * 0x85ebca6b) >>> 0;
+      }
+      const hex = (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).padStart(16, "0").slice(0, 12)
+        + (h1 ^ h2).toString(16).padStart(8, "0").padStart(12, "0").slice(0, 8);
+      const full = (hex + "5f3759df5f3759df5f3759df").slice(0, 32);
+      return [full.slice(0, 8), full.slice(8, 12), "5" + full.slice(13, 16), ((parseInt(full.slice(16, 17), 16) & 0x3) | 0x8).toString(16) + full.slice(17, 20), full.slice(20, 32)].join("-");
+    }
+    // Verify a MEM-XXXX passcode for this memorial through the shared
+    // memorial function (same one the Plot and Hall pages use). On success
+    // the visitor gets a Memorial Host session (owner-equivalent shopping
+    // and a local creator identity if they are not signed in).
+    async function adoptMemorialParams() {
+      if (!MEMORIAL_PARAMS.memorial) return;
+      state.memorialId = MEMORIAL_PARAMS.memorial;
+      if (MEMORIAL_PARAMS.pass) {
+        try {
+          const res = await fetch(`/.netlify/functions/memorial?memorial=${encodeURIComponent(MEMORIAL_PARAMS.memorial)}`, {
+            headers: { "x-subadmin-pass": MEMORIAL_PARAMS.pass }
+          });
+          if (res.ok) {
+            const d = await res.json().catch(() => null);
+            if (d && (d.isSubAdmin || d.isSiteAdmin)) {
+              memorialHostUnlocked = true;
+              if (!currentUser) currentUser = { email: "memorial-host", id: "local_memorial_host" };
+              logActivity("memorial_host_unlocked", `Memorial Host unlocked via Wall passcode for ${MEMORIAL_PARAMS.memorial}`);
+            }
+          }
+        } catch (e) { /* network hiccup — the host can still sign in normally */ }
+        // Scrub the passcode from the address bar, like the other spaces do.
+        try {
+          const clean = new URL(window.location.href);
+          if (clean.searchParams.has("pass")) {
+            clean.searchParams.delete("pass");
+            history.replaceState({}, "", clean.pathname + (clean.searchParams.toString() ? "?" + clean.searchParams.toString() : "") + clean.hash);
+          }
+        } catch (e) {}
+      }
+    }
+    // Build a link to the central Memorial Shop, preselecting the right stock
+    // compartment for this memorial.
+    function buildShopCheckoutUrl(details) {
+      const u = new URL("/checkout.html", SHOP_SITE_URL);
+      u.searchParams.set("name", details.name || "Memorial keepsake");
+      u.searchParams.set("sku", details.sku || "");
+      u.searchParams.set("unit", String(Math.round(Number(details.unitPrice || 0) * 100)));
+      if (details.quantity) u.searchParams.set("qty", String(clampQty(details.quantity)));
+      if (details.amountDue != null) u.searchParams.set("amount", String(Math.round(Number(details.amountDue) * 100)));
+      u.searchParams.set("source", "hall");
+      if (MEMORIAL_PARAMS.memorial) u.searchParams.set("memorial", MEMORIAL_PARAMS.memorial);
+      const comp = memorialCompartment();
+      if (comp) u.searchParams.set("compartment", comp);
+      if (details.hall) u.searchParams.set("hall", details.hall);
+      u.searchParams.set("role", details.isOwnerVerified ? "owner" : "guest");
+      if (details.destination) u.searchParams.set("destination", details.destination);
+      if (details.donorName) u.searchParams.set("donor", String(details.donorName).slice(0, 120));
+      if (details.note) u.searchParams.set("note", String(details.note).slice(0, 300));
+      if (details.groupRef) u.searchParams.set("group", details.groupRef);
+      if (details.email) u.searchParams.set("email", details.email);
+      // Return the buyer to THIS page; the Shop appends the session id (and
+      // hp=1) so the existing return-handling below verifies + records it.
+      const back = new URL(window.location.href);
+      back.searchParams.delete("hp");
+      back.searchParams.delete("session_id");
+      u.searchParams.set("return", back.toString());
+      const cancel = new URL(window.location.href);
+      cancel.searchParams.delete("hp");
+      cancel.searchParams.delete("session_id");
+      u.searchParams.set("cancel", cancel.toString());
+      return u.toString();
+    }
+
     let state = {
       id: sharedRoomId || null,
       owner_user_id: null,
@@ -1480,6 +1582,9 @@
 
     // True only when user is signed in AND owns the active Hall (or is creating a new draft while signed in)
     function isVerifiedHallOwner() {
+      // Memorial Host: the Wall only shows the MEM-XXXX passcode to the
+      // memorial's owner, so a verified passcode holder is an owner here too.
+      if (memorialHostUnlocked && state.memorialId) return true;
       if (!currentUser) return false;
       if (!sharedRoomId && !state.owner_user_id) return true;
       return Boolean(state.owner_user_id && currentUser.id === state.owner_user_id);
@@ -1999,7 +2104,15 @@
       // so the PATCH payload (and the localStorage mirror below) stays small.
       await slimSceneMedia();
 
+      // A hall saved for a linked memorial uses the deterministic memorial
+      // room id, so this hall is permanently tied to the memorial (visitors
+      // from the Plot page always land in the same Hall).
+      let memorialInsertId = null;
+      if (state.memorialId && state._memorialRoomExpected && !(state.id && !String(state.id).startsWith("local-"))) {
+        memorialInsertId = memorialRoomUuid();
+      }
       const payload = {
+        ...(memorialInsertId ? { id: memorialInsertId } : {}),
         title: state.title,
         scene_data: state,
         user_id: currentUser.id,
@@ -2031,6 +2144,13 @@
             if (banner) banner.classList.remove("hidden");
           }
           return saveLocal("Supabase RLS 403 — click Claim this Hall so guests see your changes");
+        }
+        // Another creator saved this memorial's Hall a moment ago — converge
+        // onto that room so both creators share the same Hall.
+        if (!isUpdate && memorialInsertId && /duplicate key|unique constraint|23505/i.test(String(error.message || ""))) {
+          state.id = memorialInsertId;
+          state._memorialRoomExpected = false;
+          return persistSceneToCloud({ copyLink, silent });
         }
         const is500 = error.code === "500" || /internal server error|database error|payload|too large/i.test(String(error.message || ""));
         console.error("persistSceneToCloud failed:", error);
@@ -3787,6 +3907,45 @@
     }
 
     async function loadFromUrlParam() {
+      // Memorial-linked visit: resolve the memorial's own Hall room so every
+      // visitor of the same memorial lands in the same Hall.
+      if (!sharedRoomId && state.memorialId) {
+        const memRoomId = memorialRoomUuid();
+        try {
+          const localSaved = localStorage.getItem("sanctuary_room_" + memRoomId);
+          if (localSaved) {
+            state = { ...state, ...JSON.parse(localSaved), id: memRoomId };
+            if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
+            history.replaceState({}, "", `?room=${memRoomId}`);
+            applyInitialCamera(!isVerifiedHallOwner());
+            applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
+            refreshRoomFromCloud();
+            return;
+          }
+          if (sb) {
+            const { data, error } = await sb.from("rooms").select("*").eq("id", memRoomId).maybeSingle();
+            if (!error && data) {
+              state = {
+                ...state,
+                ...(data.scene_data || {}),
+                id: data.id,
+                owner_user_id: data.user_id || data.scene_data?.owner_user_id || null,
+                title: data.title || state.title
+              };
+              if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
+              if (data.updated_at) lastSeenUpdatedAt = new Date(data.updated_at).getTime();
+              history.replaceState({}, "", `?room=${memRoomId}`);
+              cacheRoomMirror(data.id, state);
+              applyInitialCamera(!isVerifiedHallOwner());
+              applyLoadedState(isVerifiedHallOwner() ? "Owner Hall loaded" : "Guest view loaded");
+              return;
+            }
+          }
+        } catch (e) { /* fall through to the normal draft flow */ }
+        // No room yet: mark that the next cloud save should use the
+        // memorial's deterministic room id (see persistSceneToCloud).
+        state._memorialRoomExpected = true;
+      }
       if (!sharedRoomId) return;
       const localSaved = localStorage.getItem("sanctuary_room_" + sharedRoomId);
       if (localSaved) {
@@ -4409,24 +4568,37 @@
 
       const qtyTag = quantity > 1 ? ` ×${quantity}` : "";
 
-      // Preferred path: server-created HandyPay Checkout Session. The hosted
-      // page then charges the exact amount computed here (multi-unit purchases
-      // show the multiplied total instead of the static link's fixed price).
+      // Preferred path: the CENTRAL MEMORIAL SHOP. All payments in the Sweet
+      // Solace family are handled by the Shop's checkout page with a single
+      // HandyPay payment arrangement; the Hall keeps handling fulfilment
+      // (basket placement / auto-place / ledger) when the buyer returns with
+      // a verified session id.
       if (handyPayApiAvailable()) {
         try {
-          const session = await createHandyPaySession(pendingCheckout);
-          if (!session || !session.url) throw new Error("HandyPay did not return a hosted checkout URL");
-          pendingCheckout.sessionId = session.sessionId;
-          pendingCheckout.launchUrl = session.url;
+          const shopUrl = buildShopCheckoutUrl({
+            name: exchangeFrom ? `Exchange upgrade — ${item.name}` : (quantity > 1 ? `${quantity} × ${item.name}` : item.name),
+            sku: String(item.sku || item.id),
+            unitPrice: unitPrice,
+            quantity,
+            amountDue,
+            hall: getHallKey(),
+            isOwnerVerified,
+            destination: destinationMode,
+            donorName,
+            note,
+            groupRef: pendingCheckout.groupRef,
+            email: currentUser?.email && !String(currentUser.email).startsWith("local_") && !String(currentUser.id).startsWith("local_") ? currentUser.email : "",
+          });
+          pendingCheckout.launchUrl = shopUrl;
           localStorage.setItem(PENDING_HP_STORAGE_KEY, JSON.stringify(pendingCheckout));
           showPendingHandyPayBanner(pendingCheckout);
-          logActivity("handypay_session_redirect", `Redirecting to HandyPay session ${session.sessionId} for "${item.name}"${qtyTag} ($${amountDue.toFixed(2)})`);
-          setStatus(`Redirecting to HandyPay for ${item.name}${qtyTag}...`);
-          window.location.href = session.url;
+          logActivity("shop_checkout_redirect", `Redirecting to the central Memorial Shop for "${item.name}"${qtyTag} ($${amountDue.toFixed(2)})`);
+          setStatus(`Redirecting to the Memorial Shop for ${item.name}${qtyTag}...`);
+          window.location.href = shopUrl;
           return;
         } catch (err) {
-          logActivity("handypay_session_fallback", `Session API unavailable (${err.message}) — using static link/sandbox fallback for "${item.name}"`);
-          setStatus(`HandyPay sessions unavailable (${err.message}) — using link fallback.`);
+          logActivity("shop_checkout_fallback", `Central Shop checkout unavailable (${err.message}) — using static link/sandbox fallback for "${item.name}"`);
+          setStatus(`Memorial Shop unavailable (${err.message}) — using link fallback.`);
           // Fall through to static link / sandbox confirmation below.
         }
       }
@@ -4542,6 +4714,28 @@
         banner.classList.add("hidden");
         logActivity("handypay_session_cancel", "HandyPay checkout session canceled by user");
         setStatus(hadPending ? "HandyPay checkout canceled — nothing was charged." : "Back from HandyPay (checkout canceled).");
+        return;
+      }
+
+      // Order fully covered by Shop Credit at the central checkout — no
+      // card charge, so there is no session to verify; the Shop already
+      // validated and settled the credit server-side.
+      if (urlParams.get("ss_credit") === "1") {
+        let creditPending = null;
+        try { creditPending = JSON.parse(localStorage.getItem(PENDING_HP_STORAGE_KEY) || "null"); } catch { creditPending = null; }
+        if (creditPending) {
+          try {
+            localStorage.removeItem(PENDING_HP_STORAGE_KEY);
+            pendingCheckout = null;
+            document.getElementById("handypay-return-banner").classList.add("hidden");
+            await completeOrderRecord(creditPending, "Shop Credit", "");
+            logActivity("shop_credit_order", `Order for "${creditPending.item.name}" paid with Shop Credit — recorded`);
+            setStatus(`Order recorded — paid with Shop Credit.`);
+          } catch (err) {
+            console.error("credit order record failed", err);
+            setStatus(`Could not record the credit order: ${err.message}`);
+          }
+        }
         return;
       }
 
@@ -5960,6 +6154,11 @@
           ensureCreatorInRoster(currentUser.email, getHallKey());
         }
       }
+
+      // Memorial Wall integration: adopt ?memorial/&space/&cat and verify the
+      // ?pass=MEM-XXXX Host passcode before loading the room, so the memorial
+      // owner lands in this Hall already in control.
+      await adoptMemorialParams();
 
       await loadFromUrlParam();
 

@@ -1,3 +1,9 @@
+> **Update:** with the Sweet Solace integration, the **Memorial Shop** now
+> creates all payment sessions centrally. This site's own function is still
+> needed for **verifying** payments when a buyer returns (Part B below) —
+> but you no longer need to point a HandyPay webhook at this site. See
+> `README-DEPLOY.md` in this folder for the full picture.
+
 # HandyPay Setup Guide — Memorial Sanctuary Hall
 
 This guide adds the **server-side HandyPay bridge** to your site. No coding
