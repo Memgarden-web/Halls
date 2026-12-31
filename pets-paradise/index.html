@@ -1312,8 +1312,9 @@
     const isGuestMode = urlParams.get('guest') === '1';
     const MEMORIAL_API = '/.netlify/functions/memorial';
 
+    const SHOP_SITE_URL = 'https://sweetsolace-shop.netlify.app/';
     function openMainHallsShop() {
-      const shopUrl = `/?memorial=${encodeURIComponent(memorialId)}&space=pets-paradise&openShop=1`;
+      const shopUrl = `${SHOP_SITE_URL}?memorial=${encodeURIComponent(memorialId)}&space=pets-paradise&return=${encodeURIComponent(window.location.href)}`;
       window.open(shopUrl, '_blank', 'noopener');
     }
 
