@@ -494,20 +494,15 @@
           </div>
         </div>
 
-        <!-- Stock / Edit Shop Keepsakes -->
+        <!-- Shop Catalog Managed on Standalone Shop Site -->
         <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-          <h3 class="font-semibold text-sm accent-text">Stock / Edit Shop Keepsake</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input id="stock-id" placeholder="id (e.g. urn)" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
-            <input id="stock-label" placeholder="Name" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white sm:col-span-2" />
-            <input id="stock-price" type="number" step="0.01" min="0" placeholder="Price USD" class="rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <input id="stock-emoji" placeholder="Emoji" value="🏺" class="w-20 rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
-            <input id="stock-desc" placeholder="Description" class="flex-1 min-w-[180px] rounded-xl bg-black/50 border border-white/20 px-3 py-2 text-white" />
-            <button id="btn-save-stock" class="btn-purple px-4 py-2 rounded-xl font-semibold">Save Item</button>
-          </div>
-          <div id="admin-stock-list" class="space-y-1.5 pt-2"></div>
+          <h3 class="font-semibold text-sm accent-text">Shop Catalog &amp; Media Uploads</h3>
+          <p class="text-xs text-white/75">
+            All shop keepsakes, media uploads (Image, Audio, Video from device or URL), Edit/Remove controls, and HandyPay payment links are now managed centrally on your standalone Shop site.
+          </p>
+          <button type="button" onclick="openMainHallsShop()" class="btn-gold w-full py-2.5 rounded-xl text-sm font-bold">
+            Open Standalone Shop Admin →
+          </button>
         </div>
       </div>
     </div>
