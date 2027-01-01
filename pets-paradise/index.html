@@ -449,7 +449,9 @@
         <button id="btn-close-auth" class="w-8 h-8 rounded-full flex items-center justify-center text-white/70 hover:bg-white/10">✕</button>
       </div>
       <p class="text-xs muted-text">Enter your Admin/Creator passcode to customize shelf slots, manage the Owner Basket, or access Site-Admin global settings.</p>
-      <input id="auth-passcode-input" type="password" placeholder="Enter passcode (default: solace2026)" class="w-full rounded-xl bg-white/5 border border-white/20 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#f5c542]" />
+      <!-- autocomplete="one-time-code": tells browsers this is a passcode entry, not a
+           saved website password — stops the password-manager dropdown from opening. -->
+      <input id="auth-passcode-input" type="password" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Enter passcode (default: solace2026)" class="w-full rounded-xl bg-white/5 border border-white/20 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#f5c542]" />
       <p id="auth-error" class="hidden text-xs text-rose-300">Incorrect passcode. Please try again.</p>
       <button id="btn-submit-auth" class="btn-gold w-full py-2.5 rounded-xl text-xs font-bold">Sign In</button>
     </div>
