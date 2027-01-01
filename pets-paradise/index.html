@@ -583,11 +583,33 @@
     let isAdmin = loadJSON(STORAGE_KEY_ADMIN_SESSION, false) === true;
     let demoCheckout = false;
 
+    // ---- Central Memorial Shop stock (synced) ----
+    const CENTRAL_SHOP_API = 'https://sweetsolace-shop.netlify.app/.netlify/functions/shop';
+    let centralCatalog = [];
+    async function fetchCentralCatalog() {
+      try {
+        const r = await fetch(`${CENTRAL_SHOP_API}?action=catalog`);
+        const d = await r.json().catch(() => null);
+        if (d && Array.isArray(d.items)) {
+          centralCatalog = d.items.filter(i => i && i.id && i.active !== false &&
+            (i.stock === 'pets-hall-garden' || i.stock === 'misc' || i.space === 'pets-paradise' || i.space === 'all'));
+        }
+      } catch (e) { /* Shop unreachable — the local stock still works */ }
+      return centralCatalog;
+    }
+
     function getCatalog() {
       const overrides = loadJSON(STORAGE_KEY_CATALOG_OVERRIDES, {});
       const map = new Map();
       DEFAULT_CATALOG.forEach(i => map.set(i.id, { ...i }));
       Object.values(overrides).forEach(i => { if (i && i.id) map.set(i.id, { ...(map.get(i.id) || { starter: false, active: true }), ...i }); });
+      // The Shop's managed stock wins on id conflicts — it is the source of
+      // truth for what is for sale.
+      centralCatalog.forEach(i => {
+        if (!i || !i.id) return;
+        const base = map.get(i.id) || { starter: false, active: true, desc: 'Sweet Solace keepsake.' };
+        map.set(i.id, { ...base, ...i, starter: false, active: i.active !== false, central: true });
+      });
       return Array.from(map.values());
     }
 
@@ -779,19 +801,33 @@
         }
         if (ok) {
           saveJSON(STORAGE_KEY_PENDING_HP, null);
-          let sku = pend?.id, qty = clampPurchaseQty(pend?.qty || 1);
+          let txn = null;
+          let sku = pend?.id || '';
           if (!sku) {
+            // Purchase started elsewhere (e.g. the full Memorial Shop): pull
+            // the verified transaction for the item details.
             try {
               const r2 = await fetch('https://sweetsolace-shop.netlify.app/.netlify/functions/shop?action=confirm', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid })
               });
               const d2 = await r2.json().catch(() => null);
-              if (d2 && d2.txn) { sku = d2.txn.sku; qty = clampPurchaseQty(d2.txn.qty || qty); }
+              if (d2 && d2.txn) { txn = d2.txn; sku = txn.sku || ''; }
             } catch (e2) {}
           }
-          const item = getCatalog().find(i => i.id === sku);
+          const qty = clampPurchaseQty(pend?.qty || (txn && txn.qty) || 1);
+          let item = sku ? getCatalog().find(i => i.id === sku) : null;
+          if (!item && sku && txn) {
+            // Registered automatically: any item bought anywhere in the
+            // network becomes placeable here — the lifeblood of Pets Paradise.
+            const unitPrice = Math.max(0, Math.round(((Number(txn.grossCents) || 0) / 100 / Math.max(1, Number(txn.qty) || qty)) * 100) / 100);
+            const ov = loadJSON(STORAGE_KEY_CATALOG_OVERRIDES, {});
+            ov[sku] = { id: sku, label: String(txn.item || sku).slice(0, 120), price: unitPrice, emoji: String((txn.meta && txn.meta.emoji) || '✨').slice(0, 8), desc: 'Purchased from the Memorial Shop', active: true };
+            saveJSON(STORAGE_KEY_CATALOG_OVERRIDES, ov);
+            item = getCatalog().find(i => i.id === sku);
+            if (item) showToast(`${item.emoji} ${item.label} added to your Pets Paradise stock.`);
+          }
           if (item) fulfillPurchase(item, 'handypay', { qty, delivery: pend?.delivery });
-          else showToast('Payment verified — but that item is no longer in the catalog.');
+          else showToast('Payment verified — but the item details were unavailable. Contact support with the session id.');
         } else {
           showToast(status ? `HandyPay reports this checkout as "${status}".` : 'Could not verify the HandyPay session — if you paid, contact support with the session id.');
         }
@@ -1468,14 +1504,18 @@
 
     const SHOP_SITE_URL = 'https://sweetsolace-shop.netlify.app/';
     function openMainHallsShop() {
+      // Same-tab navigation: every page has clear Back buttons and the
+      // checkout returns automatically, so opening new tabs just piles up.
       const shopUrl = `${SHOP_SITE_URL}?memorial=${encodeURIComponent(memorialId)}&space=pets-paradise&return=${encodeURIComponent(window.location.href)}`;
-      window.open(shopUrl, '_blank', 'noopener');
+      window.location.href = shopUrl;
     }
 
     function openLocalShopModal() {
       renderShopGrid();
       if (isAdmin) renderBasketPanel();
       document.getElementById('shop-modal-backdrop').classList.remove('hidden');
+      // Pull the latest Shop stock so newly stocked items appear immediately.
+      fetchCentralCatalog().then(() => { renderShopGrid(); });
     }
     window.openLocalShopModal = openLocalShopModal;
     function closeLocalShopModal() {
@@ -1723,6 +1763,8 @@
     window.addEventListener('load', () => {
       try { animate(); } catch (e) { console.error(e); }
       try { checkHandyPayReturn(); } catch (e) { console.error(e); }
+      // Sync the central Shop's Pets stock into the storefront on load.
+      fetchCentralCatalog().then(() => { renderShopGrid(); });
       setTimeout(dismissPetsLoader, 350);
     });
   </script>

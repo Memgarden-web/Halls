@@ -1445,16 +1445,26 @@
     // Supabase rooms table).
     function memorialRoomUuid() {
       const name = "sweet-solace-memorial-hall-" + String(MEMORIAL_PARAMS.memorial);
-      // Deterministic hash (djb2 + FNV mix) formatted as a UUID.
-      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      // Deterministic 128-bit hash (four parallel 32-bit FNV/Fibonacci mixes)
+      // formatted as a valid UUID: 8-4-4-4-12 hex chars, version 5 nibble,
+      // RFC-4122 variant bits. Same memorial always yields the same room id.
+      let h1 = 0x811c9dc5, h2 = 0x01000193, h3 = 0xdeadbeef, h4 = 0x1234abcd;
       for (let i = 0; i < name.length; i++) {
-        h1 = ((h1 ^ name.charCodeAt(i)) * 0x01000193) >>> 0;
-        h2 = ((h2 + name.charCodeAt(i) * (i + 7)) * 0x85ebca6b) >>> 0;
+        const c = name.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+        h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0;
+        h3 = Math.imul(h3 ^ (c + i), 0xc2b2ae35) >>> 0;
+        h4 = Math.imul(h4 + (c * 31), 0x27d4eb2f) >>> 0;
       }
-      const hex = (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).padStart(16, "0").slice(0, 12)
-        + (h1 ^ h2).toString(16).padStart(8, "0").padStart(12, "0").slice(0, 8);
-      const full = (hex + "5f3759df5f3759df5f3759df").slice(0, 32);
-      return [full.slice(0, 8), full.slice(8, 12), "5" + full.slice(13, 16), ((parseInt(full.slice(16, 17), 16) & 0x3) | 0x8).toString(16) + full.slice(17, 20), full.slice(20, 32)].join("-");
+      const hex = (n) => (n >>> 0).toString(16).padStart(8, "0");
+      const full = hex(h1) + hex(h2) + hex(h3) + hex(h4);   // exactly 32 hex chars
+      return [
+        full.slice(0, 8),
+        full.slice(8, 12),
+        "5" + full.slice(13, 16),
+        ((parseInt(full.slice(16, 17), 16) & 0x3) | 0x8).toString(16) + full.slice(17, 20),
+        full.slice(20, 32)
+      ].join("-");
     }
     // Verify a MEM-XXXX passcode for this memorial through the shared
     // memorial function (same one the Plot and Hall pages use). On success
@@ -1481,6 +1491,9 @@
               if (d && (d.isSubAdmin || d.isSiteAdmin)) {
                 memorialHostUnlocked = true;
                 if (!currentUser) currentUser = { email: "memorial-host", id: "local_memorial_host" };
+                // Remember the host identity on this device so returning to
+                // the Hall without the memorial link still finds its creator.
+                safeLocalStorageSet("sanctuary_local_creator", JSON.stringify({ email: currentUser.email, id: currentUser.id }));
                 logActivity("memorial_host_unlocked", `Memorial Host unlocked via Wall passcode for ${MEMORIAL_PARAMS.memorial} (${base.includes("sweetsolace-memorial-garden-2") ? "Plot fallback" : "local"})`);
                 break;
               }
@@ -1961,6 +1974,7 @@
     // Debounced auto-save: any mutation by the Owner is persisted to the rooms table
     // so Guests receive it via realtime. No-op for Guests (read-only) and during remote apply.
     function scheduleSceneAutoSave() {
+      saveLastDraft();   // local draft safety net — always, for creators
       if (!isVerifiedHallOwner()) return;
       if (isApplyingRemoteScene) return;
       if (!state.id || String(state.id).startsWith("draft") || String(state.id).startsWith("local-")) return;
@@ -2014,6 +2028,32 @@
         return safeLocalStorageSet("sanctuary_room_" + roomId, json);
       } catch (e) { return false; }
     }
+
+    // ---- Local draft autosave (never lose work) ----
+    // The creator's in-progress Hall is snapshotted to a stable localStorage
+    // key so closing the tab, refreshing, or a crash never loses it. It is
+    // restored on boot whenever the visitor isn't opening someone else's
+    // room — the same persistence model as Pets Paradise.
+    const LAST_DRAFT_KEY = "sanctuary_last_draft";
+    let lastDraftSnapshot = "";
+    function saveLastDraft() {
+      if (!isVerifiedHallOwner() || isVisitorMode) return false;
+      try {
+        const json = JSON.stringify(state);
+        if (json.length > SCENE_MIRROR_LIMIT) return false;   // quota-safe
+        if (json === lastDraftSnapshot) return true;          // nothing changed
+        if (safeLocalStorageSet(LAST_DRAFT_KEY, '{"state":' + json + ',"savedAt":' + Date.now() + '}')) {
+          lastDraftSnapshot = json;
+          return true;
+        }
+        return false;
+      } catch (e) { return false; }
+    }
+    // Safety-net sweep: catches changes that bypass the debounced auto-save
+    // (free drags, camera tweaks, audio changes…).
+    setInterval(() => { saveLastDraft(); }, 10000);
+    window.addEventListener("beforeunload", saveLastDraft);
+    window.addEventListener("pagehide", saveLastDraft);
 
     // ---- Scene slimming: migrate legacy base64 media to cloud storage ----
     // Halls saved before the "collage-media" bucket existed embedded photos /
@@ -2106,8 +2146,15 @@
         return localId;
       };
 
-      if (!sb || String(currentUser.id).startsWith("local_")) {
-        return saveLocal(copyLink ? "Guest link created & copied!" : "Saved locally");
+      // Passcode-verified Memorial Hosts publish straight to the cloud with a
+      // null user_id (verified against the live RLS: anon insert + update
+      // allowed). Plain local creators keep local saves + the claim flow.
+      const isLocalUser = String(currentUser.id).startsWith("local_");
+      const hostCloudSave = isLocalUser && memorialHostUnlocked && !!state.memorialId;
+      if (!sb || (isLocalUser && !hostCloudSave)) {
+        return saveLocal(copyLink
+          ? "Draft saved on this device. To publish it for guests, sign in with email/password and use Claim this Hall"
+          : "Saved locally on this device");
       }
 
       // Shrink the scene FIRST: legacy base64 media is pushed to cloud storage
@@ -2125,7 +2172,9 @@
         ...(memorialInsertId ? { id: memorialInsertId } : {}),
         title: state.title,
         scene_data: state,
-        user_id: currentUser.id,
+        // The rooms.user_id column is uuid-typed: local identities (memorial
+        // hosts) save with null — ownership lives in scene_data.memorialId.
+        user_id: isLocalUser ? null : currentUser.id,
         updated_at: new Date().toISOString()
       };
 
@@ -3829,6 +3878,7 @@
 
       if (!sb) {
         currentUser = { email, id: "local_" + email };
+        safeLocalStorageSet("sanctuary_local_creator", JSON.stringify({ email, id: currentUser.id }));
         ensureCreatorInRoster(email, getHallKey());
         updateAuthUI();
         await refreshOwnerCreditBalance();
@@ -6197,12 +6247,41 @@
         }
       }
 
+      // Restore the local creator identity (email sign-ins and passcode-
+      // verified memorial hosts are remembered on this device), so a resumed
+      // draft belongs to its creator again after a refresh.
+      if (!currentUser && !sharedRoomId) {
+        const localCreator = (() => { try { return JSON.parse(localStorage.getItem("sanctuary_local_creator") || "null"); } catch (e) { return null; } })();
+        if (localCreator && localCreator.email && localCreator.id) {
+          currentUser = { email: localCreator.email, id: localCreator.id };
+          ensureCreatorInRoster(currentUser.email, getHallKey());
+        }
+      }
+
       // Memorial Wall integration: adopt ?memorial/&space/&cat and verify the
       // ?pass=MEM-XXXX Host passcode before loading the room, so the memorial
       // owner lands in this Hall already in control.
       await adoptMemorialParams();
 
       await loadFromUrlParam();
+
+      // Resume the last locally-saved draft so closing the tab, refreshing,
+      // or a crash never loses work. Skipped when opening someone else's room
+      // (?room=) or a different memorial's Hall.
+      if (!sharedRoomId && !state.id) {
+        const draft = (() => { try { return JSON.parse(localStorage.getItem(LAST_DRAFT_KEY) || "null"); } catch (e) { return null; } })();
+        const draftState = draft && draft.state;
+        const draftMem = (draftState && draftState.memorialId) || "";
+        if (draftState && Array.isArray(draftState.items) && draftState.items.length &&
+            (!MEMORIAL_PARAMS.memorial || draftMem === MEMORIAL_PARAMS.memorial)) {
+          state = { ...state, ...draftState };
+          if (!state.audio) state.audio = { src: "", volume: 0.75, isPlaying: false, synthPad: false };
+          applyInitialCamera(!isVerifiedHallOwner());
+          applyBackdropVisuals();
+          setStatus("Resumed your last Hall draft — it auto-saves as you work. (Publish it with 'Create Guest Link' when ready.)");
+          logActivity("draft_resumed", `Resumed local draft saved ${new Date(draft.savedAt || Date.now()).toLocaleString()}`);
+        }
+      }
 
       if (sharedRoomId && !isVerifiedHallOwner()) {
         isVisitorMode = true;

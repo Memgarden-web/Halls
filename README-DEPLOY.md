@@ -74,3 +74,22 @@ service (`netlify/functions/memorial.mjs`). If entering it does nothing:
 With everything configured, arriving from the Memorial Wall / Memorial
 Plot with the passcode in the link unlocks Creator/Host mode instantly,
 and the passcode is remembered on the device.
+
+---
+
+## How Hall persistence works now
+
+- **Local drafts auto-save** to the creator's device (debounced saves, a
+  10-second sweep, and a save on page exit) and **resume automatically** on
+  the next visit — no `?room=` link or JSON export needed.
+- **Passcode-verified Memorial Hosts publish to Supabase** via the anon key
+  with `user_id: null` (verified: the live RLS allows anon insert + update
+  on `rooms`). The room id is derived from the memorial, so guests via
+  `?room=` or `?memorial=` always land in the same Hall.
+- After the first publish ("Create Guest Link"), edits auto-publish to the
+  cloud and guests receive them via realtime.
+- Plain local creators (no passcode, no Supabase sign-in) keep local drafts
+  and are prompted to sign in + claim the Hall to publish for guests.
+
+**Note:** anonymous requests cannot DELETE rooms (RLS) — hall deletion
+happens from the Supabase dashboard or a signed-in owner account.
