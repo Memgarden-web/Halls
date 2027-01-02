@@ -4775,7 +4775,8 @@
     // session charged the exact quantity × unit-price total the app computed.
     async function maybeHandleHandyPaySessionReturn() {
       const hpFlag = urlParams.get("hp");
-      if (hpFlag === null) return;
+      const retSid = urlParams.get("session_id");
+      if (hpFlag === null && !retSid) return;
 
       // Strip the return markers immediately so refreshing or sharing this
       // URL never re-triggers verification.
@@ -4831,7 +4832,7 @@
         return;
       }
 
-      const sid = urlParams.get("session_id");
+      const sid = retSid;
       if (!sid) return;
 
       let pending = null;

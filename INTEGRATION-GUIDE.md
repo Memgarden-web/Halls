@@ -316,3 +316,17 @@ close/refresh, and guest links showing the default page.
   Supabase dashboard → Table Editor → rooms, delete the row titled
   **"SS-SCHEMA-TEST-UPDATED"** (id starting a1b2c3d4). Takes a second, and
   nothing depends on it.
+
+---
+
+## Update 6 — Shop purchases now deliver to Pets Paradise and the Hall
+
+Fixed the last delivery gap: an item bought on the **full Memorial Shop**
+(and anywhere else) returns to the space you came from and is delivered
+automatically. The return marker was previously only added for purchases
+started inside Pets Paradise or a Hall — purchases made while browsing the
+Shop directly arrived back without it and were silently skipped.
+
+Verified: a Shop-stocked item purchased on the Shop's own catalog now
+auto-registers in Pets Paradise, unlocks for placement, and appears as
+"Owned" in the Place-a-Keepsake picker — ready for any cabinet slot.

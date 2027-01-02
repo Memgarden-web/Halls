@@ -758,7 +758,7 @@
       const hp = p.get('hp'), sid = p.get('session_id');
       const converted = p.get('ss_converted') === '1';
       const creditPaid = p.get('ss_credit') === '1';
-      if (!hp && !converted && !creditPaid) return;
+      if (!hp && !sid && !converted && !creditPaid) return;
       p.delete('hp'); p.delete('session_id'); p.delete('ss_converted'); p.delete('ss_credit');
       window.history.replaceState({}, document.title, `${window.location.pathname}${p.toString() ? '?' + p.toString() : ''}`);
       const pend = loadJSON(STORAGE_KEY_PENDING_HP, null);
@@ -780,7 +780,7 @@
         if (item) fulfillPurchase(item, 'shop-credit', { qty: pend?.qty || 1, delivery: pend?.delivery });
         return;
       }
-      if (hp === '1' && sid) {
+      if (sid) {
         // Verify with this site's HandyPay function; if that is unavailable,
         // fall back to the central Shop, which has already verified and
         // recorded the payment in the central ledger.
